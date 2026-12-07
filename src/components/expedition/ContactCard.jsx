@@ -84,8 +84,11 @@ const ContactCard = ({ type, contact, country }) => {
                     <div className="flex-1 min-w-0">
                         <p className="text-xs font-bold text-slate-500 uppercase">Localisation</p>
                         <p className="text-sm font-bold text-slate-900">
-                            {contact.ville || country || 'Non renseigné'}
+                            {[contact.code_postal, contact.ville].filter(Boolean).join(' ') || country || 'Non renseigné'}
                         </p>
+                        {country && contact.ville && (
+                            <p className="text-xs text-slate-500">{country}</p>
+                        )}
                     </div>
                 </div>
 
@@ -96,6 +99,10 @@ const ContactCard = ({ type, contact, country }) => {
                         <div className="bg-white/60 backdrop-blur-sm rounded-lg p-3 border border-white/40">
                             <p className="text-sm font-medium text-slate-700 leading-relaxed">
                                 {contact.adresse}
+                                {contact.quartier && `, ${contact.quartier}`}
+                                {(contact.code_postal || contact.ville) && (
+                                    <><br />{[contact.code_postal, contact.ville].filter(Boolean).join(' ')}</>
+                                )}
                             </p>
                         </div>
                     </div>

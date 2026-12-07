@@ -271,6 +271,8 @@ const ExpeditionDetails = () => {
         telephone: expedition?.expediteur_telephone,
         email: expedition?.expediteur_email,
         adresse: expedition?.expediteur_adresse,
+        quartier: expedition?.expediteur_quartier,
+        code_postal: expedition?.expediteur_code_postal,
         ville: expedition?.expediteur_ville,
         numero_piece_identite: expedition?.expediteur_numero_piece_identite,
         date_expiration_piece_identite: expedition?.expediteur_date_expiration_piece_identite
@@ -281,6 +283,8 @@ const ExpeditionDetails = () => {
         telephone: expedition?.destinataire_telephone,
         email: expedition?.destinataire_email,
         adresse: expedition?.destinataire_adresse,
+        quartier: expedition?.destinataire_quartier,
+        code_postal: expedition?.destinataire_code_postal,
         ville: expedition?.destinataire_ville
     };
 
