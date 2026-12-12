@@ -12,9 +12,31 @@ export const expeditionsApi = {
      */
     async createExpedition(expeditionData) {
         try {
+            const hasPhotos = (expeditionData.colis || []).some((c) => c.photo instanceof File);
+
+            let payload = expeditionData;
+            if (hasPhotos) {
+                const fd = new FormData();
+                const colisWithoutPhotos = (expeditionData.colis || []).map((c) => {
+                    const { photo, ...rest } = c;
+                    return rest;
+                });
+                const dataWithoutColis = { ...expeditionData, colis: colisWithoutPhotos };
+                // Aplatir tous les champs scalaires + JSON dans FormData
+                Object.entries(dataWithoutColis).forEach(([key, val]) => {
+                    if (val === null || val === undefined) return;
+                    fd.append(key, typeof val === 'object' ? JSON.stringify(val) : val);
+                });
+                // Photos indexées : colis.{index}.photo
+                (expeditionData.colis || []).forEach((c, i) => {
+                    if (c.photo instanceof File) fd.append(`colis[${i}][photo]`, c.photo);
+                });
+                payload = fd;
+            }
+
             const response = await apiService.post(
                 API_ENDPOINTS.EXPEDITIONS.CREATE,
-                expeditionData
+                payload
             );
 
             // console.log("API Response for createExpedition:", response);

@@ -6,6 +6,7 @@ import { useTarifs } from "../hooks/useTarifs";
 import { useAgency } from "../hooks/useAgency";
 import { useDashboard } from "../hooks/useDashboard";
 import PrintSuccessModal from "../components/Receipts/PrintSuccessModal";
+import ArticleChip from "../components/common/ArticleChip";
 import SearchableDropdown from "../components/common/SearchableDropdown";
 import Spinner from "../components/common/Spinner";
 import Skeleton from "../components/common/Skeleton";
@@ -243,7 +244,8 @@ const CreateExpeditionV2 = () => {
                 hauteur: "",
                 prix_emballage: 0,
                 prix_estimation: 0,
-                articles: []
+                articles: [],
+                photo: null
             }
         ]
     });
@@ -939,10 +941,21 @@ const CreateExpeditionV2 = () => {
         if (!currentArticles.some(a => a.produit_id === option.id)) {
             newColis[colisIndex] = {
                 ...newColis[colisIndex],
-                articles: [...currentArticles, { produit_id: option.id, designation: option.label }]
+                articles: [...currentArticles, { produit_id: option.id, designation: option.label, quantite: 1 }]
             };
             setFormData(prev => ({ ...prev, colis: newColis }));
         }
+    };
+
+    const handleArticleQuantite = (colisIndex, articleIndex, quantite) => {
+        setFormData(prev => {
+            const newColis = [...prev.colis];
+            newColis[colisIndex] = {
+                ...newColis[colisIndex],
+                articles: newColis[colisIndex].articles.map((a, i) => (i === articleIndex ? { ...a, quantite: Math.max(1, quantite) } : a))
+            };
+            return { ...prev, colis: newColis };
+        });
     };
 
     const handleRemoveArticle = (colisIndex, articleIndex) => {
@@ -957,7 +970,7 @@ const CreateExpeditionV2 = () => {
     const addColis = () => {
         setFormData(prev => ({
             ...prev,
-            colis: [...prev.colis, { designation: "", category_id: "", format_colis_id: null, poids: "", longueur: "", largeur: "", hauteur: "", prix_emballage: 0, prix_estimation: 0, articles: [] }]
+            colis: [...prev.colis, { designation: "", category_id: "", format_colis_id: null, poids: "", longueur: "", largeur: "", hauteur: "", prix_emballage: 0, prix_estimation: 0, articles: [], photo: null }]
         }));
     };
 
@@ -1113,6 +1126,7 @@ const CreateExpeditionV2 = () => {
                 }
 
                 if (c.category_id) item.category_id = c.category_id;
+                if (c.photo instanceof File) item.photo = c.photo;
 
                 return item;
             })
@@ -1951,6 +1965,48 @@ const CreateExpeditionV2 = () => {
                                                         );
                                                     })()}
 
+                                                    {/* Photo du colis */}
+                                                    <div className="space-y-1.5">
+                                                        <label className="block text-xs font-semibold text-slate-600">Photo du colis</label>
+                                                        <label className="flex items-center gap-3 cursor-pointer p-3 rounded-lg border border-dashed border-slate-300 bg-white hover:bg-slate-50 transition-colors">
+                                                            <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0">
+                                                                {colis.photo ? (
+                                                                    <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                                                    </svg>
+                                                                ) : (
+                                                                    <svg className="w-4 h-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                                                    </svg>
+                                                                )}
+                                                            </div>
+                                                            <div className="flex-1 min-w-0">
+                                                                {colis.photo ? (
+                                                                    <p className="text-xs font-medium text-indigo-700 truncate">{colis.photo.name}</p>
+                                                                ) : (
+                                                                    <p className="text-xs text-slate-500">Ajouter une photo <span className="text-slate-400">(optionnel)</span></p>
+                                                                )}
+                                                            </div>
+                                                            {colis.photo && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => { e.preventDefault(); handleColisChange(index, 'photo', null); }}
+                                                                    className="shrink-0 w-5 h-5 rounded-full bg-slate-200 hover:bg-red-100 flex items-center justify-center transition-colors"
+                                                                >
+                                                                    <svg className="w-3 h-3 text-slate-500 hover:text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                                                    </svg>
+                                                                </button>
+                                                            )}
+                                                            <input
+                                                                type="file"
+                                                                accept="image/jpeg,image/png,image/webp"
+                                                                className="sr-only"
+                                                                onChange={(e) => handleColisChange(index, 'photo', e.target.files[0] || null)}
+                                                            />
+                                                        </label>
+                                                    </div>
+
                                                     {/* Articles */}
                                                     <div className="space-y-2">
                                                         <div className="flex items-center justify-between">
@@ -1986,18 +2042,12 @@ const CreateExpeditionV2 = () => {
                                                         {colis.articles && colis.articles.length > 0 ? (
                                                             <div className="flex flex-wrap gap-2 mt-2">
                                                                 {colis.articles.map((article, artIdx) => (
-                                                                    <span key={artIdx} className="inline-flex items-center gap-1 px-2 py-1 bg-indigo-100 text-indigo-700 rounded text-xs font-semibold">
-                                                                        {article.designation}
-                                                                        <button
-                                                                            onClick={() => handleRemoveArticle(index, artIdx)}
-                                                                            aria-label={`Retirer l'article ${article.designation}`}
-                                                                            className="hover:text-indigo-900"
-                                                                        >
-                                                                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                                                            </svg>
-                                                                        </button>
-                                                                    </span>
+                                                                    <ArticleChip
+                                                                        key={artIdx}
+                                                                        article={article}
+                                                                        onQuantiteChange={(q) => handleArticleQuantite(index, artIdx, q)}
+                                                                        onRemove={() => handleRemoveArticle(index, artIdx)}
+                                                                    />
                                                                 ))}
                                                             </div>
                                                         ) : (
