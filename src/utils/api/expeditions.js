@@ -16,23 +16,19 @@ export const expeditionsApi = {
 
             let payload = expeditionData;
             if (hasPhotos) {
+                // Notation crochets (colis[0][poids], colis[0][articles][0][produit_id]...) :
+                // un objet envoyé en JSON string serait écrasé côté Laravel par le tableau
+                // des fichiers colis[i][photo] (array_replace_recursive), perdant poids/articles.
                 const fd = new FormData();
-                const colisWithoutPhotos = (expeditionData.colis || []).map((c) => {
-                    const { photo, ...rest } = c;
-                    return rest;
-                });
-                const dataWithoutColis = { ...expeditionData, colis: colisWithoutPhotos };
-                // Aplatir tous les champs scalaires + JSON dans FormData
-                Object.entries(dataWithoutColis).forEach(([key, val]) => {
+                const append = (key, val) => {
                     if (val === null || val === undefined) return;
-                    // FormData transforme false en "false", refusé par la règle Laravel 'boolean' : envoyer 1/0
-                    if (typeof val === 'boolean') fd.append(key, val ? '1' : '0');
-                    else fd.append(key, typeof val === 'object' ? JSON.stringify(val) : val);
-                });
-                // Photos indexées : colis.{index}.photo
-                (expeditionData.colis || []).forEach((c, i) => {
-                    if (c.photo instanceof File) fd.append(`colis[${i}][photo]`, c.photo);
-                });
+                    if (val instanceof File) fd.append(key, val);
+                    // FormData transforme false en "false", refusé par la règle Laravel 'boolean'
+                    else if (typeof val === 'boolean') fd.append(key, val ? '1' : '0');
+                    else if (typeof val === 'object') Object.entries(val).forEach(([k, v]) => append(`${key}[${k}]`, v));
+                    else fd.append(key, val);
+                };
+                Object.entries(expeditionData).forEach(([key, val]) => append(key, val));
                 payload = fd;
             }
 
