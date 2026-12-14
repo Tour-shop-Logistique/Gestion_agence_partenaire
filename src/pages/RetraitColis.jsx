@@ -24,6 +24,7 @@ import useHasPermission from "../hooks/useHasPermission";
 import { getCurrencyLabel } from "../utils/format";
 import PageHeader from "../components/ui/PageHeader";
 import { getCountryName } from "../utils/countries";
+import ColisPhoto from "../components/common/ColisPhoto";
 
 const RetraitColis = () => {
     const canInitiate = useHasPermission("retrait_colis.initiate");
@@ -459,6 +460,7 @@ const RetraitColis = () => {
                                                         )}
                                                     </div>
 
+                                                    <ColisPhoto colis={item} size="sm" />
                                                     {/* Colis Info */}
                                                     <div className="flex flex-col min-w-[140px] sm:min-w-[180px]">
                                                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tight leading-none mb-0.5">Colis</span>

@@ -15,6 +15,7 @@ import Spinner from '../components/common/Spinner';
 import useHasPermission from "../hooks/useHasPermission";
 import PageHeader from "../components/ui/PageHeader";
 import { getCountryName } from "../utils/countries";
+import ColisPhoto from "../components/common/ColisPhoto";
 
 const Demandes = () => {
     const navigate = useNavigate();
@@ -849,6 +850,7 @@ const Demandes = () => {
                                                 <div className="w-8 h-8 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
                                                     <User className="w-4 h-4 text-blue-600" />
                                                 </div>
+                                                <ColisPhoto colis={colis} size="sm" />
                                                 <div className="min-w-0 flex-1">
                                                     <p className="text-sm font-bold text-slate-900 truncate">{colis.expedition?.expediteur?.nom_prenom || 'N/A'}</p>
                                                     <p className="text-xs text-slate-400 font-medium truncate">{colis.code_colis} · {colis.expedition?.reference}</p>
@@ -981,7 +983,7 @@ const Demandes = () => {
                                         </td>
                                         <td className="px-4 py-4">
                                             <div className="flex items-center gap-2">
-                                                <Package className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                                                {colis.photo_url ? <ColisPhoto colis={colis} size="sm" /> : <Package className="w-4 h-4 text-slate-400 flex-shrink-0" />}
                                                 <div className="flex flex-col min-w-0">
                                                     <span className="text-sm font-bold text-slate-900 truncate">{colis.code_colis}</span>
                                                     <span className="text-xs text-slate-400 truncate">{getColisProduitLabel(colis)}</span>

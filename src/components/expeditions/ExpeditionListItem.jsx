@@ -5,6 +5,7 @@ import { STATUS_CONFIG } from './StatusFilter';
 import { getStatusLabel, formatRelativeDate } from '../../utils/expeditionHelpers';
 import { getCountryName } from '../../utils/countries';
 import ConvertedAmount from '../common/ConvertedAmount';
+import ColisPhoto from "../common/ColisPhoto";
 
 /**
  * 📋 LIGNE DE LISTE EXPÉDITION + COLIS
@@ -130,6 +131,7 @@ const ExpeditionListItem = ({
                                 className="flex items-center gap-2 pl-8 pr-4 py-2 border-t border-slate-100 first:border-t-0 hover:bg-white cursor-pointer transition-colors"
                             >
                                 <span className="text-slate-300 text-xs flex-shrink-0">└</span>
+                                <ColisPhoto colis={item} size="xs" />
                                 <span className="text-xs font-bold text-indigo-600 truncate">{item.code_colis}</span>
                                 {item.designation && (
                                     <span className="text-xs text-slate-400 truncate hidden sm:inline">· {item.designation}</span>

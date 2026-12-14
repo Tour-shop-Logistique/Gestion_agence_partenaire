@@ -20,6 +20,7 @@ import soundNotification from "../utils/soundNotification";
 import QRScanner from "../components/QRScanner";
 import useHasPermission from "../hooks/useHasPermission";
 import { getCountryName } from "../utils/countries";
+import ColisPhoto from "../components/common/ColisPhoto";
 
 const ReceptionColis = () => {
     const canReceive = useHasPermission("colis_a_receptionner.receive_destination");
@@ -396,6 +397,7 @@ const ReceptionColis = () => {
                                             {/* Code Colis */}
                                             <td className="px-6 py-5">
                                                 <div className="flex items-center gap-2">
+                                                    <ColisPhoto colis={item} size="sm" />
                                                     <span className="text-sm font-bold text-indigo-600 uppercase">#{item.code_colis}</span>
                                                 </div>
                                             </td>

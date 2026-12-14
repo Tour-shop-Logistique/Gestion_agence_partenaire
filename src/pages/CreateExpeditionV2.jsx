@@ -946,21 +946,10 @@ const CreateExpeditionV2 = () => {
         if (!currentArticles.some(a => a.produit_id === option.id)) {
             newColis[colisIndex] = {
                 ...newColis[colisIndex],
-                articles: [...currentArticles, { produit_id: option.id, designation: option.label, quantite: 1 }]
+                articles: [...currentArticles, { produit_id: option.id, designation: option.label }]
             };
             setFormData(prev => ({ ...prev, colis: newColis }));
         }
-    };
-
-    const handleArticleQuantite = (colisIndex, articleIndex, quantite) => {
-        setFormData(prev => {
-            const newColis = [...prev.colis];
-            newColis[colisIndex] = {
-                ...newColis[colisIndex],
-                articles: newColis[colisIndex].articles.map((a, i) => (i === articleIndex ? { ...a, quantite: Math.max(1, quantite) } : a))
-            };
-            return { ...prev, colis: newColis };
-        });
     };
 
     const handleRemoveArticle = (colisIndex, articleIndex) => {
@@ -2067,7 +2056,6 @@ const CreateExpeditionV2 = () => {
                                                                     <ArticleChip
                                                                         key={artIdx}
                                                                         article={article}
-                                                                        onQuantiteChange={(q) => handleArticleQuantite(index, artIdx, q)}
                                                                         onRemove={() => handleRemoveArticle(index, artIdx)}
                                                                     />
                                                                 ))}

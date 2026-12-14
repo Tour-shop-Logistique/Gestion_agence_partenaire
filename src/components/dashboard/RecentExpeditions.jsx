@@ -14,6 +14,7 @@ import { expeditionsApi } from "../../utils/api/expeditions";
 import { expeditionsCache } from "../../utils/expeditionsCache";
 import Spinner from '../common/Spinner';
 import { getCountryName } from "../../utils/countries";
+import ColisPhoto from "../common/ColisPhoto";
 
 /**
  * Liste des dernières expéditions avec leurs colis (style groupé comme page Colis à Envoyer)
@@ -317,9 +318,10 @@ const RecentExpeditions = ({ expeditions = [] }) => {
                                                 {/* Ligne principale */}
                                                 <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
                                                     {/* Icône colis */}
+                                                    {colis.photo_url ? <ColisPhoto colis={colis} size="xs" /> : (
                                                     <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-indigo-50 flex items-center justify-center flex-shrink-0">
                                                         <CubeIcon className="w-3 sm:w-3.5 h-3 sm:h-3.5 text-indigo-600" />
-                                                    </div>
+                                                    </div>)}
 
                                                     {/* Code colis + désignation */}
                                                     <div className="flex-1 min-w-0">

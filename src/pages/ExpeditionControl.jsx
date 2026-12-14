@@ -26,6 +26,7 @@ import {
 import { getCurrencyLabel } from '../utils/format';
 import { getCountryName } from '../utils/countries';
 import { estProduitColisAccompagnes } from '../utils/categorieColisAccompagnes';
+import ColisPhoto from "../components/common/ColisPhoto";
 
 const formatFCFA = (amount) => new Intl.NumberFormat('fr-FR').format(amount || 0) + ' ' + getCurrencyLabel();
 
@@ -173,7 +174,7 @@ const ColisClassement = ({ type, categories, products, categoryId, articles, onC
                     options={options}
                     onSelect={(o) => {
                         if (!liste.some((a) => a.produit_id === o.id)) {
-                            onChange({ category_id: categoryId, articles: [...liste, { produit_id: o.id, designation: o.label, quantite: 1 }] });
+                            onChange({ category_id: categoryId, articles: [...liste, { produit_id: o.id, designation: o.label }] });
                         }
                     }}
                     disabled={options.length === 0}
@@ -187,7 +188,6 @@ const ColisClassement = ({ type, categories, products, categoryId, articles, onC
                                 key={`${a.produit_id || a.designation}-${i}`}
                                 article={a}
                                 className="bg-[#007a8c]/10 text-[#005566]"
-                                onQuantiteChange={(q) => onChange({ category_id: categoryId, articles: liste.map((x, j) => (j === i ? { ...x, quantite: Math.max(1, q) } : x)) })}
                                 onRemove={() => onChange({ category_id: categoryId, articles: liste.filter((_, j) => j !== i) })}
                             />
                         ))}
@@ -1013,9 +1013,10 @@ const ExpeditionControl = () => {
                                 {/* Bandeau du colis */}
                                 <div className={`px-4 sm:px-5 py-3 flex items-center justify-between gap-3 ${incomplet ? 'bg-amber-50/70' : 'bg-emerald-50/60'}`}>
                                     <div className="flex items-center gap-3 min-w-0">
+                                        {colis.photo_url ? <ColisPhoto colis={colis} size="sm" /> : (
                                         <div className={`w-9 h-9 flex-shrink-0 rounded-xl flex items-center justify-center text-white ${incomplet ? 'bg-amber-500' : 'bg-emerald-500'}`}>
                                             <Package className="w-4 h-4" />
-                                        </div>
+                                        </div>)}
                                         <div className="min-w-0">
                                             <p className="font-mono text-sm font-bold text-slate-800 truncate">{colis.code_colis}</p>
                                             <p className={`text-xs font-semibold ${incomplet ? 'text-amber-700' : 'text-emerald-700'}`}>

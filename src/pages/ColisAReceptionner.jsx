@@ -29,6 +29,7 @@ import { getCountryName } from "../utils/countries";
 import { CubeIcon } from "@heroicons/react/24/outline";
 import { Loader2 } from "lucide-react";
 import { expeditionsApi } from "../utils/api/expeditions";
+import ColisPhoto from "../components/common/ColisPhoto";
 
 // Cache module-level (hors composant, survit au démontage/remontage lors
 // d'une navigation entre pages) des expéditions Interville à réceptionner -
@@ -701,6 +702,7 @@ const ColisAReceptionner = () => {
                                         )}
                                     </div>
                                     
+                                    <ColisPhoto colis={item} size="sm" />
                                     {/* Code & Info */}
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -965,13 +967,14 @@ const ColisAReceptionner = () => {
                                             </td>
                                             <td className="px-4 py-4">
                                                 <div className="flex items-center">
+                                                    {item.photo_url ? <ColisPhoto colis={item} size="sm" /> : (
                                                     <div className={`flex-shrink-0 h-10 w-10 flex items-center justify-center rounded-lg ${
                                                         isReceived ? 'bg-emerald-100' : isInTransit ? 'bg-amber-100' : 'bg-slate-100'
                                                     }`}>
                                                         <InboxArrowDownIcon className={`h-5 w-5 ${
                                                             isReceived ? 'text-emerald-600' : isInTransit ? 'text-amber-600' : 'text-slate-500'
                                                         }`} />
-                                                    </div>
+                                                    </div>)}
                                                     <div className="ml-3">
                                                         <div className="text-sm font-bold text-slate-900">
                                                             {item.code_colis}

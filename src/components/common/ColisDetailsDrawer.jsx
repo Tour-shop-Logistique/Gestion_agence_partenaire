@@ -1,6 +1,7 @@
 import React from "react";
 import { CubeIcon, ShieldCheckIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { getCurrencyLabel } from "../../utils/format";
+import ColisPhoto from "./ColisPhoto";
 
 /**
  * Tiroir latéral affichant le détail d'UN colis (pas l'expédition entière) :
@@ -28,6 +29,8 @@ const ColisDetailsDrawer = ({ colis, onClose }) => {
                 </div>
 
                 <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+                    {colis.photo_url && <ColisPhoto colis={colis} size="full" />}
+
                     {/* Statut : le libellé dépend du contexte d'appel - suivi de
                         réception en agence (ColisAReceptionner, is_received)
                         ou remise finale au client (RetraitColis, is_collected_by_client). */}

@@ -25,6 +25,7 @@ import SearchableDropdown from "../components/common/SearchableDropdown";
 import { getCountryName } from "../utils/countries";
 import { expeditionsApi } from "../utils/api/expeditions";
 import { agencesApi } from "../utils/api/agences";
+import ColisPhoto from "../components/common/ColisPhoto";
 
 // Dernière liste connue, affichée immédiatement au retour sur la page.
 const envoiCache = { data: null, meta: null };
@@ -632,6 +633,7 @@ const Colis = () => {
                                                     )}
                                                 </div>
 
+                                                <ColisPhoto colis={item} size="sm" />
                                                 {/* Code & Info */}
                                                 <div className="flex-1 min-w-0">
                                                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -836,13 +838,14 @@ const Colis = () => {
                                                         </td>
                                                         <td className="px-4 py-4">
                                                             <div className="flex items-center">
+                                                                {item.photo_url ? <ColisPhoto colis={item} size="sm" /> : (
                                                                 <div className={`flex-shrink-0 h-10 w-10 flex items-center justify-center rounded-lg ${
                                                                     item.is_sent ? 'bg-emerald-100' : 'bg-slate-100'
                                                                 }`}>
                                                                     <CubeIcon className={`h-5 w-5 ${
                                                                         item.is_sent ? 'text-emerald-600' : 'text-slate-500'
                                                                     }`} />
-                                                                </div>
+                                                                </div>)}
                                                                 <div className="ml-3">
                                                                     <div className="text-sm font-bold text-indigo-600">{item.code_colis}</div>
                                                                     <div className="text-sm text-slate-500">{item.designation}</div>
