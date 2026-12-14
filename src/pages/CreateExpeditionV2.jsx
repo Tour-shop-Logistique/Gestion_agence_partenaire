@@ -17,6 +17,7 @@ import { toast } from "../utils/toast";
 import { markAsRecentlyCreated } from "../hooks/useWebSocket";
 import { expeditionsApi } from "../utils/api/expeditions";
 import { getCountryName } from "../utils/countries";
+import { compressImage } from "../utils/compressImage";
 import PageHeader from "../components/ui/PageHeader";
 import { estProduitColisAccompagnes } from '../utils/categorieColisAccompagnes';
 
@@ -828,6 +829,10 @@ const CreateExpeditionV2 = () => {
     // dimensions, montants) - min="0" sur l'<input> seul n'empêche pas de
     // taper "-5" au clavier, seulement les flèches du spinner natif.
     const CHAMPS_COLIS_POSITIFS = ['poids', 'longueur', 'largeur', 'hauteur', 'prix_emballage', 'prix_estimation'];
+
+    const handleColisPhoto = async (index, file) => {
+        handleColisChange(index, 'photo', file ? await compressImage(file) : null);
+    };
 
     const handleColisChange = (index, field, value) => {
         const valeurFinale = CHAMPS_COLIS_POSITIFS.includes(field) && value !== '' && Number(value) < 0
@@ -1968,7 +1973,23 @@ const CreateExpeditionV2 = () => {
                                                     {/* Photo du colis */}
                                                     <div className="space-y-1.5">
                                                         <label className="block text-xs font-semibold text-slate-600">Photo du colis</label>
-                                                        <label className="flex items-center gap-3 cursor-pointer p-3 rounded-lg border border-dashed border-slate-300 bg-white hover:bg-slate-50 transition-colors">
+                                                        <div className="flex flex-col sm:flex-row gap-2">
+                                                        {/* capture="environment" ouvre directement la caméra arrière sur mobile (ignoré sur desktop) */}
+                                                        <label className="flex items-center justify-center gap-2 cursor-pointer p-3 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-colors sm:w-auto shrink-0">
+                                                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                            </svg>
+                                                            Prendre une photo
+                                                            <input
+                                                                type="file"
+                                                                accept="image/*"
+                                                                capture="environment"
+                                                                className="sr-only"
+                                                                onChange={(e) => { handleColisPhoto(index, e.target.files[0] || null); e.target.value = ''; }}
+                                                            />
+                                                        </label>
+                                                        <label className="flex-1 flex items-center gap-3 cursor-pointer p-3 rounded-lg border border-dashed border-slate-300 bg-white hover:bg-slate-50 transition-colors min-w-0">
                                                             <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0">
                                                                 {colis.photo ? (
                                                                     <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1984,7 +2005,7 @@ const CreateExpeditionV2 = () => {
                                                                 {colis.photo ? (
                                                                     <p className="text-xs font-medium text-indigo-700 truncate">{colis.photo.name}</p>
                                                                 ) : (
-                                                                    <p className="text-xs text-slate-500">Ajouter une photo <span className="text-slate-400">(optionnel)</span></p>
+                                                                    <p className="text-xs text-slate-500">Choisir dans la galerie <span className="text-slate-400">(optionnel)</span></p>
                                                                 )}
                                                             </div>
                                                             {colis.photo && (
@@ -2002,9 +2023,10 @@ const CreateExpeditionV2 = () => {
                                                                 type="file"
                                                                 accept="image/jpeg,image/png,image/webp"
                                                                 className="sr-only"
-                                                                onChange={(e) => handleColisChange(index, 'photo', e.target.files[0] || null)}
+                                                                onChange={(e) => handleColisPhoto(index, e.target.files[0] || null)}
                                                             />
                                                         </label>
+                                                        </div>
                                                     </div>
 
                                                     {/* Articles */}
