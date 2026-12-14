@@ -25,7 +25,9 @@ export const expeditionsApi = {
                 // Aplatir tous les champs scalaires + JSON dans FormData
                 Object.entries(dataWithoutColis).forEach(([key, val]) => {
                     if (val === null || val === undefined) return;
-                    fd.append(key, typeof val === 'object' ? JSON.stringify(val) : val);
+                    // FormData transforme false en "false", refusé par la règle Laravel 'boolean' : envoyer 1/0
+                    if (typeof val === 'boolean') fd.append(key, val ? '1' : '0');
+                    else fd.append(key, typeof val === 'object' ? JSON.stringify(val) : val);
                 });
                 // Photos indexées : colis.{index}.photo
                 (expeditionData.colis || []).forEach((c, i) => {
