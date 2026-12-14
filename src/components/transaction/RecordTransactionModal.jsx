@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { expeditionMatchesSearch } from '../../utils/search';
 import Spinner from '../common/Spinner';
 import {
   XMarkIcon,
@@ -331,9 +332,7 @@ const RecordTransactionModal = ({
     if (!expeditionsSearchQuery) return true;
     const query = expeditionsSearchQuery.toLowerCase();
     return (
-      exp.reference?.toLowerCase().includes(query) ||
-      exp.expediteur?.nom_prenom?.toLowerCase().includes(query) ||
-      exp.destinataire?.nom_prenom?.toLowerCase().includes(query) ||
+      expeditionMatchesSearch(exp, query) ||
       exp.id?.toLowerCase().includes(query)
     );
   });

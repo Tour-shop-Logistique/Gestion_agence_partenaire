@@ -24,7 +24,14 @@ const PrintSuccessModal = ({ expedition, agency, onClose }) => {
 
     const handlePrintA4 = useReactToPrint({
         contentRef: componentRefA4,
-        documentTitle: `Recu_Client_${expedition.id}`,
+        documentTitle: `Facture_${expedition.reference || expedition.id}`,
+        // Marges réservées par la page ; le numéro de page (marge basse)
+        // n'apparaît que sur les navigateurs qui gèrent les marges @page.
+        pageStyle: `
+            @page { size: A4; margin: 10mm 12mm 12mm; }
+            @page { @bottom-right { content: "Page " counter(page) " / " counter(pages); font: 8px Helvetica, Arial, sans-serif; color: #94a3b8; } }
+            html, body { margin: 0; background: #fff; }
+        `,
     });
 
     const handlePrintAllLabels = useReactToPrint({

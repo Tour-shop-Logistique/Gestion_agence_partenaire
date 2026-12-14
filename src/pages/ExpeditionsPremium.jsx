@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo, useCallback } from "react";
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { expeditionMatchesSearch } from '../utils/search';
+import { PDF_COLORS, formatPDFNumber, formatPDFPercent, startReport, drawKpis, drawTable, finishReport } from '../utils/pdfReport';
+import { getCurrencyLabel } from '../utils/format';
 import { FunnelIcon, ArrowPathIcon, DocumentArrowDownIcon } from '@heroicons/react/24/outline';
 
 import { useExpedition } from "../hooks/useExpedition";
@@ -359,11 +360,7 @@ const ExpeditionsPremium = () => {
         if (searchQuery) {
             const lowerQuery = searchQuery.toLowerCase().trim();
             result = result.filter(exp =>
-                exp.reference?.toLowerCase().includes(lowerQuery) ||
-                exp.expediteur?.nom_prenom?.toLowerCase().includes(lowerQuery) ||
-                exp.destinataire?.nom_prenom?.toLowerCase().includes(lowerQuery) ||
-                exp.expediteur?.telephone?.toLowerCase().includes(lowerQuery) ||
-                exp.destinataire?.telephone?.toLowerCase().includes(lowerQuery) ||
+                expeditionMatchesSearch(exp, lowerQuery) ||
                 exp.pays_depart?.toLowerCase().includes(lowerQuery) ||
                 exp.pays_destination?.toLowerCase().includes(lowerQuery) ||
                 getCountryName(exp.code_pays_depart)?.toLowerCase().includes(lowerQuery) ||
@@ -418,125 +415,75 @@ const ExpeditionsPremium = () => {
 
 
     // ========== EXPORT PDF ==========
-    const formatCurrencyForPDF = (amount) => {
-        const formatted = new Intl.NumberFormat('fr-FR').format(amount || 0);
-        return formatted.replace(/\s/g, ' ');
-    };
-
-    const getBase64ImageFromURL = (url) => {
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            img.setAttribute("crossOrigin", "anonymous");
-            img.onload = () => {
-                const canvas = document.createElement("canvas");
-                canvas.width = img.width;
-                canvas.height = img.height;
-                const ctx = canvas.getContext("2d");
-                ctx.drawImage(img, 0, 0);
-                const dataURL = canvas.toDataURL("image/png");
-                resolve(dataURL);
-            };
-            img.onerror = (error) => reject(error);
-            img.src = url;
-        });
-    };
-
     const handleExportPDF = async () => {
         if (!filteredExpeditions || filteredExpeditions.length === 0) return;
 
-        const doc = new jsPDF({
-            orientation: 'l',
-            unit: 'mm',
-            format: 'a4'
+        const fmtDate = (d) => new Date(d).toLocaleDateString('fr-FR');
+        const devise = getCurrencyLabel();
+        const rows = [...filteredExpeditions].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+        const totalMontant = rows.reduce((sum, exp) => sum + parseFloat(exp.montant_expedition || 0), 0);
+        const totalCommission = rows.reduce((sum, exp) => sum + getAgencyCommission(exp), 0);
+        const lieu = (code, pays, commune) => commune || getCountryName(code) || pays || '—';
+        const nbInterville = rows.filter((e) => e.type_expedition === 'interville').length;
+
+        const ctx = await startReport({
+            title: 'Rapport des expéditions',
+            subtitle: type ? getTypeLabel(type) : 'Tous les types',
+            brand: agencyData?.nom || 'Tour Shop',
+            logo: agencyData?.logo || null,
+            orientation: 'landscape',
+            meta: [
+                { label: 'Période', value: `${fmtDate(dateDebut)} - ${fmtDate(dateFin)}` },
+                ...(agencyData?.pays ? [{ label: 'Pays', value: agencyData.pays }] : []),
+                { label: 'Expéditions', value: String(rows.length) },
+            ],
         });
 
-        const pageWidth = doc.internal.pageSize.getWidth();
-        const pageHeight = doc.internal.pageSize.getHeight();
+        drawKpis(ctx, [
+            { label: 'Expéditions', value: String(rows.length), highlight: true, sub: `${rows.length - nbInterville} international · ${nbInterville} interville` },
+            { label: 'Montant expéditions', value: formatPDFNumber(totalMontant), devise, sub: `Moy. ${formatPDFNumber(totalMontant / rows.length)} ${devise}` },
+            { label: 'Commission agence', value: formatPDFNumber(totalCommission), devise, color: PDF_COLORS.agence, sub: `${formatPDFPercent(totalCommission, totalMontant)} du montant` },
+        ]);
 
-        // Header
-        doc.setFillColor(15, 23, 42);
-        doc.rect(0, 0, pageWidth, 45, 'F');
-
-        let logoBase64 = null;
-        if (agencyData?.logo) {
-            try {
-                logoBase64 = await getBase64ImageFromURL(agencyData.logo);
-            } catch (e) {
-                console.error("Error loading logo for PDF", e);
-            }
-        }
-
-        if (logoBase64) {
-            doc.addImage(logoBase64, 'PNG', 15, 10, 20, 20);
-            doc.setTextColor(255, 255, 255);
-            doc.setFontSize(24);
-            doc.setFont('helvetica', 'bold');
-            doc.text("RAPPORT EXPEDITIONS", 40, 22);
-            doc.setFontSize(14);
-            doc.setFont('helvetica', 'normal');
-            doc.text(agencyData?.nom?.toUpperCase() || "TOUR SHOP", 40, 32);
-        } else {
-            doc.setTextColor(255, 255, 255);
-            doc.setFontSize(24);
-            doc.setFont('helvetica', 'bold');
-            doc.text("RAPPORT EXPEDITIONS", 15, 22);
-            doc.setFontSize(14);
-            doc.setFont('helvetica', 'normal');
-            doc.text(agencyData?.nom?.toUpperCase() || "TOUR SHOP", 15, 32);
-        }
-
-        doc.setFontSize(9);
-        doc.setTextColor(200, 200, 200);
-        const dateText = `PERIODE : DU ${new Date(dateDebut).toLocaleDateString('fr-FR')} AU ${new Date(dateFin).toLocaleDateString('fr-FR')}`;
-        doc.text(dateText, pageWidth - 15, 18, { align: 'right' });
-        doc.text(`PAYS : ${agencyData?.pays || "FRANCE"}`, pageWidth - 15, 26, { align: 'right' });
-        doc.text(`EDITE LE : ${new Date().toLocaleDateString('fr-FR')}`, pageWidth - 15, 34, { align: 'right' });
-
-        const totalCommission = filteredExpeditions.reduce((sum, exp) => sum + getAgencyCommission(exp), 0);
-        const totalMontant = filteredExpeditions.reduce((sum, exp) => sum + parseFloat(exp.montant_expedition || 0), 0);
-
-        const tableData = filteredExpeditions.map(exp => ([
-            exp.reference,
-            getTypeLabel(exp.type_expedition),
-            // Interville : départ/arrivée sont dans le même pays, afficher
-            // les communes résolues côté backend donne le vrai trajet.
-            exp.type_expedition === 'interville'
-                ? `${exp.commune_depart_nom || getCountryName(exp.code_pays_depart) || exp.pays_depart || 'N/A'}\n↓\n${exp.commune_arrivee_nom || getCountryName(exp.code_pays_destination) || exp.pays_destination || 'N/A'}`
-                : `${getCountryName(exp.code_pays_depart) || exp.pays_depart || 'N/A'}\n↓\n${getCountryName(exp.code_pays_destination) || exp.pays_destination || 'N/A'}`,
-            exp.expediteur?.nom_prenom || "---",
-            exp.destinataire?.nom_prenom || "---",
-            formatCurrencyForPDF(exp.montant_expedition),
-            formatCurrencyForPDF(getAgencyCommission(exp)),
-            getStatusLabel(exp.statut_expedition)
-        ]));
-
-        autoTable(doc, {
-            startY: 55,
-            head: [['Référence', 'Type', 'Trajet', 'Expéditeur', 'Destinataire', 'Montant', 'Com. Agence', 'Statut']],
-            body: tableData,
-            theme: 'grid',
-            styles: {
-                fontSize: 7.5,
-                cellPadding: 3,
-                overflow: 'linebreak',
-                halign: 'left',
-                valign: 'middle'
+        const right = { halign: 'right' };
+        drawTable(ctx, {
+            head: [[
+                'Date', 'Référence', 'Type', 'Trajet', 'Expéditeur', 'Destinataire', 'Statut',
+                { content: `Montant (${devise})`, styles: right },
+                { content: 'Com. agence', styles: right },
+            ]],
+            body: rows.map((exp) => {
+                // Interville : même pays, les communes donnent le vrai trajet.
+                const inter = exp.type_expedition === 'interville';
+                return [
+                    fmtDate(exp.created_at),
+                    exp.reference || '—',
+                    getTypeLabel(exp.type_expedition),
+                    `${lieu(exp.code_pays_depart, exp.pays_depart, inter && exp.commune_depart_nom)} > ${lieu(exp.code_pays_destination, exp.pays_destination, inter && exp.commune_arrivee_nom)}`,
+                    exp.expediteur?.nom_prenom || '—',
+                    exp.destinataire?.nom_prenom || '—',
+                    getStatusLabel(exp.statut_expedition),
+                    formatPDFNumber(exp.montant_expedition),
+                    formatPDFNumber(getAgencyCommission(exp)),
+                ];
+            }),
+            foot: [[
+                { content: `TOTAL · ${rows.length} expédition${rows.length > 1 ? 's' : ''}`, colSpan: 7 },
+                { content: formatPDFNumber(totalMontant), styles: right },
+                { content: formatPDFNumber(totalCommission), styles: right },
+            ]],
+            columnStyles: {
+                0: { cellWidth: 19 },
+                1: { cellWidth: 30, fontStyle: 'bold' },
+                2: { cellWidth: 22 },
+                3: { cellWidth: 40 },
+                6: { cellWidth: 32 },
+                7: { cellWidth: 24, halign: 'right', fontStyle: 'bold' },
+                8: { cellWidth: 22, halign: 'right', fontStyle: 'bold', textColor: PDF_COLORS.agence },
             },
-            headStyles: {
-                fillColor: [15, 23, 42],
-                textColor: [255, 255, 255],
-                fontSize: 8,
-                fontStyle: 'bold',
-                halign: 'center'
-            },
-            didDrawPage: (data) => {
-                doc.setFontSize(8);
-                doc.setTextColor(150);
-                doc.text(`Page ${data.pageNumber}`, pageWidth / 2, pageHeight - 10, { align: 'center' });
-            }
         });
 
-        doc.save(`Rapport_Expeditions_${dateDebut}_au_${dateFin}.pdf`);
+        finishReport(ctx, `Rapport_Expeditions_${dateDebut}_au_${dateFin}`);
         showToast('Export PDF réussi', 'success');
     };
 

@@ -39,7 +39,7 @@ const ExportButton = ({ columns, rows, filename, title, subtitle = '', disabled 
     setIsOpen(false);
     setIsExporting(true);
     try {
-      exportTableToPDF(columns, rows, { title, subtitle, filename });
+      await exportTableToPDF(columns, rows, { title, subtitle, filename });
     } finally {
       setIsExporting(false);
     }

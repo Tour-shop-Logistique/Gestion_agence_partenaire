@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { expeditionMatchesSearch } from '../utils/search';
 import { useExpedition } from "../hooks/useExpedition";
 import { useAgency } from "../hooks/useAgency";
 import { useAuth } from "../hooks/useAuth";
@@ -283,6 +284,7 @@ const Demandes = () => {
         const type = getTypeLabel(demande.type_expedition).toLowerCase();
 
         return clientName.includes(query) ||
+               expeditionMatchesSearch(demande, searchQuery) ||
                destination.includes(query) ||
                origin.includes(query) ||
                type.includes(query);
@@ -312,6 +314,7 @@ const Demandes = () => {
         
         return code.includes(query) ||
                reference.includes(query) ||
+               expeditionMatchesSearch(colis.expedition, searchQuery) ||
                produit.includes(query) ||
                destination.includes(query);
     });

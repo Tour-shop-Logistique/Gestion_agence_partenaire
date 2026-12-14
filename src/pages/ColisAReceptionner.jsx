@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
+import { expeditionMatchesSearch } from '../utils/search';
 import { useDispatch } from "react-redux";
 import { useExpedition } from "../hooks/useExpedition";
 import { useAuth } from "../hooks/useAuth";
@@ -239,7 +240,7 @@ const ColisAReceptionner = () => {
             filtered = flatColis.filter(item =>
                 item.code_colis?.toLowerCase().includes(lowQuery) ||
                 item.designation?.toLowerCase().includes(lowQuery) ||
-                item.expedition?.reference?.toLowerCase().includes(lowQuery) ||
+                expeditionMatchesSearch(item.expedition, searchQuery) ||
                 item.expedition?.pays_depart?.toLowerCase().includes(lowQuery) ||
                 getCountryName(item.expedition?.code_pays_depart)?.toLowerCase().includes(lowQuery)
             );
@@ -270,7 +271,7 @@ const ColisAReceptionner = () => {
         if (!searchQuery) return expeditionsInterville;
         const lowQuery = searchQuery.toLowerCase();
         return expeditionsInterville.filter(exp =>
-            exp.reference?.toLowerCase().includes(lowQuery) ||
+            expeditionMatchesSearch(exp, searchQuery) ||
             exp.agence?.nom_agence?.toLowerCase().includes(lowQuery) ||
             exp.commune_depart_nom?.toLowerCase().includes(lowQuery) ||
             exp.commune_arrivee_nom?.toLowerCase().includes(lowQuery) ||
@@ -340,7 +341,7 @@ const ColisAReceptionner = () => {
         setProcessing(false);
     };
 
-    const handleExportPDF = () => {
+    const handleExportPDF = async () => {
         try {
             const agenceName = agencyData?.agence?.nom_agence || agencyData?.nom_agence ||
                               currentUser?.agence?.nom ||
@@ -353,7 +354,7 @@ const ColisAReceptionner = () => {
                 ? expeditionsInterville.flatMap(exp => (exp.colis || []).map(c => ({ ...c, expedition: exp })))
                 : flatColis;
 
-            const result = exportColisAReceptionnerPDF(colisAExporter, {
+            const result = await exportColisAReceptionnerPDF(colisAExporter, {
                 agenceName: agenceName,
                 title: activeTab === 'interville'
                     ? 'Liste des expéditions Interville à réceptionner'
@@ -370,7 +371,7 @@ const ColisAReceptionner = () => {
         }
     };
 
-    const handleExportBonReception = () => {
+    const handleExportBonReception = async () => {
         try {
             if (selectedCodes.length === 0) {
                 toast.warning('Veuillez sélectionner au moins un colis');
@@ -383,7 +384,7 @@ const ColisAReceptionner = () => {
                               currentUser?.agence?.nom ||
                               'Agence Partenaire';
             
-            const result = exportBonReceptionPDF(colisToExport, {
+            const result = await exportBonReceptionPDF(colisToExport, {
                 agenceName: agenceName,
                 receiverName: currentUser?.nom || '',
                 receiverSignature: true
@@ -580,7 +581,7 @@ const ColisAReceptionner = () => {
                     <input
                         type="text"
                         className="w-full pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
-                        placeholder="Rechercher..."
+                        placeholder="Code, référence, expéditeur, destinataire..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />
@@ -850,7 +851,8 @@ const ColisAReceptionner = () => {
                                 if (!searchQuery) return true;
                                 const lowQuery = searchQuery.toLowerCase();
                                 return c.code_colis?.toLowerCase().includes(lowQuery) ||
-                                    c.designation?.toLowerCase().includes(lowQuery);
+                                    c.designation?.toLowerCase().includes(lowQuery) ||
+                                    expeditionMatchesSearch(exp, searchQuery);
                             }).sort((a, b) => {
                                 // Trier : en transit, puis prêts à réceptionner, puis réceptionnés
                                 const getPriority = (item) => {

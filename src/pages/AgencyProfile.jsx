@@ -742,9 +742,9 @@ const AgencyProfile = () => {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 try {
-                  exportAgencyProfilePDF({ ...formData, pays: getCountryName(formData.code_pays), telephone, whatsapp });
+                  await exportAgencyProfilePDF({ ...formData, pays: getCountryName(formData.code_pays), telephone, whatsapp });
                 } catch (error) {
                   toast.error("Erreur lors de l'export de la fiche agence");
                 }

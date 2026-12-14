@@ -25,6 +25,18 @@ import {
 } from "../store/slices/expeditionSlice";
 import { fetchProducts, fetchCategories } from "../store/slices/productSlice";
 
+// Requêtes de liste en cours, par type + paramètres. Remplace l'ancien test
+// `status === 'loading'` : ce status est partagé par toutes les requêtes du
+// slice (demandes du Header, détail, actions…), donc une page qui arrivait
+// pendant un autre chargement sautait le sien et restait vide.
+const inflight = new Map();
+const dedupe = (key, run) => {
+    if (inflight.has(key)) return inflight.get(key);
+    const promise = Promise.resolve(run()).finally(() => inflight.delete(key));
+    inflight.set(key, promise);
+    return promise;
+};
+
 /**
  * Hook personnalisé pour gérer les expéditions
  */
@@ -48,11 +60,6 @@ export const useExpedition = () => {
     const simulateExpedition = useCallback((data) => dispatch(simulateExpeditionThunk(data)), [dispatch]);
 
     const loadExpeditions = useCallback((params = { page: 1 }, forceRefresh = false) => {
-        // Si on est déjà en cours de chargement, on ne relance pas l'appel (sauf forceRefresh)
-        if (!forceRefresh && status === "loading") {
-            return Promise.resolve();
-        }
-
         // Optimisation : ne pas recharger si les filtres sont identiques et qu'on a déjà réussi
         const isSameParams = lastFilters &&
             String(params.page) === String(lastFilters.page) &&
@@ -63,14 +70,10 @@ export const useExpedition = () => {
         if (!forceRefresh && !stale.expeditions && lastFilters && isSameParams && status === 'succeeded') {
             return Promise.resolve();
         }
-        return dispatch(fetchExpeditions(params));
+        return dedupe(`expeditions:${JSON.stringify(params)}`, () => dispatch(fetchExpeditions(params)));
     }, [dispatch, lastFilters, status, stale.expeditions]);
 
     const loadColis = useCallback((params = { page: 1 }, forceRefresh = false) => {
-        if (!forceRefresh && (colisStatus === 'loading')) {
-            return;
-        }
-
         const isSameParams = lastColisFilters &&
             String(params.page) === String(lastColisFilters.page) &&
             params.date_debut === lastColisFilters.date_debut &&
@@ -79,7 +82,7 @@ export const useExpedition = () => {
         if (!forceRefresh && !stale.colis && lastColisFilters && isSameParams && colisStatus === 'succeeded') {
             return Promise.resolve();
         }
-        return dispatch(fetchColis(params));
+        return dedupe(`colis:${JSON.stringify(params)}`, () => dispatch(fetchColis(params)));
     }, [dispatch, lastColisFilters, colisStatus, stale.colis]);
 
     const getExpeditionDetails = useCallback((id) => {
@@ -145,15 +148,6 @@ export const useExpedition = () => {
         loadProducts,
         loadCategories,
         loadDemandes: useCallback((params = { page: 1 }, forceRefresh = false) => {
-            // Vérifier si un chargement de demandes est déjà en cours
-            // On utilise demandesMeta pour vérifier l'état spécifique aux demandes
-            const isLoadingDemandes = status === 'loading' && lastDemandesFilters !== null;
-            
-            if (!forceRefresh && isLoadingDemandes) {
-                console.log('⏭️ Demandes déjà en cours de chargement, skip');
-                return Promise.resolve();
-            }
-            
             const isSameParams = lastDemandesFilters &&
                 String(params.page) === String(lastDemandesFilters.page);
 
@@ -164,8 +158,7 @@ export const useExpedition = () => {
                 return Promise.resolve();
             }
 
-            console.log('📞 Appel API fetchDemandesClients avec params:', params);
-            return dispatch(fetchDemandesClients(params));
+            return dedupe(`demandes:${JSON.stringify(params)}`, () => dispatch(fetchDemandesClients(params)));
         }, [dispatch, lastDemandesFilters, status, stale.demandes]), // ❌ RETRAIT de 'demandes' des dépendances
         acceptDemande: useCallback((id) => dispatch(acceptDemandeClient(id)), [dispatch]),
         refuseDemande: useCallback((id, data) => dispatch(refuseDemandeClient({ id, data })), [dispatch]),
@@ -173,16 +166,13 @@ export const useExpedition = () => {
         receiveColisDepart: useCallback((codes) => dispatch(receiveColisDepartThunk(codes)), [dispatch]),
         updateExpedition: useCallback((expeditionId, data) => dispatch(updateExpeditionControlThunk({ expeditionId, data })), [dispatch]),
         loadReception: useCallback((params = { page: 1 }, forceRefresh = false) => {
-            if (!forceRefresh && status === 'loading') {
-                return;
-            }
             const isSameParams = lastReceptionFilters &&
                 String(params.page) === String(lastReceptionFilters.page);
 
             if (!forceRefresh && !stale.reception && lastReceptionFilters && isSameParams && status === 'succeeded') {
                 return Promise.resolve({ payload: { data: reception, meta: receptionMeta } });
             }
-            return dispatch(fetchExpeditionsReception(params));
+            return dedupe(`reception:${JSON.stringify(params)}`, () => dispatch(fetchExpeditionsReception(params)));
         }, [dispatch, reception, receptionMeta, lastReceptionFilters, status, stale.reception]),
         receiveColisDestination: useCallback((codes) => dispatch(receiveColisDestinationThunk(codes)), [dispatch]),
         sendColisToEntrepot: useCallback((codes) => dispatch(sendColisToEntrepotThunk(codes)), [dispatch]),

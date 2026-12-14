@@ -1,10 +1,12 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
+import { expeditionMatchesSearch } from '../utils/search';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import { 
+import {
+  PDF_COLORS, formatPDFNumber, startReport, drawKpis, drawSectionTitle, drawFigures, drawTable, finishReport,
+} from '../utils/pdfReport';
+import {
   fetchTransactions, 
   selectTransactions, 
   selectTransactionsSummary, 
@@ -182,8 +184,7 @@ const TransactionsPro = () => {
       const q = searchQuery.toLowerCase();
       result = result.filter(t => 
         t.reference?.toLowerCase().includes(q) ||
-        t.expedition?.reference?.toLowerCase().includes(q) ||
-        t.expedition?.expediteur?.nom_prenom?.toLowerCase().includes(q) ||
+        expeditionMatchesSearch(t.expedition, q) ||
         t.payment_object?.toLowerCase().includes(q)
       );
     }
@@ -444,139 +445,87 @@ const TransactionsPro = () => {
   // 📄 Export PDF professionnel
   const handleExportPDF = async () => {
     if (!filteredTransactions || filteredTransactions.length === 0) return;
-
-    // Intl.NumberFormat('fr-FR') insère un espace fine insécable (U+202F)
-    // entre les milliers - jsPDF/helvetica (police PDF standard, sans ce
-    // glyphe) le rend comme un caractère cassé affiché "/" dans le PDF (ex.
-    // "6 400" devenait "6/400"). Formatteur dédié au PDF avec un espace
-    // normal, qu'helvetica sait afficher.
-    const formatCurrencyPDF = (amount) => formatCurrency(amount).replace(/ | /g, ' ');
-
-    const doc = new jsPDF({
-      orientation: 'l',
-      unit: 'mm',
-      format: 'a4'
+    const devise = getCurrencyLabel();
+    const k = financialKPIs;
+    const libelle = (v) => (v ? v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '—');
+    const methode = (v) => paymentMethods.find((pm) => pm.value === v)?.label || libelle(v);
+    // Ordre chronologique avec solde cumulé, comme un relevé de caisse.
+    const dateOf = (t) => new Date(t.recorded_at || t.created_at);
+    let solde = 0;
+    const rows = [...filteredTransactions].sort((a, b) => dateOf(a) - dateOf(b)).map((t) => {
+      const entree = t.type === 'encaissement';
+      solde += entree ? +t.amount : -t.amount;
+      return { t, entree, solde };
     });
 
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-
-    // Header
-    doc.setFillColor(15, 23, 42);
-    doc.rect(0, 0, pageWidth, 45, 'F');
-
-    doc.setTextColor(255, 255, 255);
-    doc.setFontSize(24);
-    doc.setFont('helvetica', 'bold');
-    doc.text("RAPPORT TRANSACTIONS FINANCIÈRES", 15, 22);
-    
-    doc.setFontSize(14);
-    doc.setFont('helvetica', 'normal');
-    doc.text(agencyData?.nom?.toUpperCase() || "TOUR SHOP", 15, 32);
-
-    // Infos période
-    doc.setFontSize(9);
-    doc.setTextColor(200, 200, 200);
-    doc.text(`PÉRIODE : DU ${formatDate(dateDebut)} AU ${formatDate(dateFin)}`, pageWidth - 15, 18, { align: 'right' });
-    doc.text(`PAYS : ${agencyData?.pays || "FRANCE"}`, pageWidth - 15, 26, { align: 'right' });
-    doc.text(`ÉDITÉ LE : ${formatDate(new Date(), true)}`, pageWidth - 15, 34, { align: 'right' });
-
-    // Cartes KPI
-    const cardY = 55;
-    const cardMargin = 4;
-    const totalCardWidth = pageWidth - 30;
-    const cardWidth = (totalCardWidth - (4 * cardMargin)) / 5;
-    const cardHeight = 28;
-
-    const cards = [
-      { label: "ENCAISSEMENTS", value: formatCurrencyPDF(financialKPIs.totalEncaissements), sub: getCurrencyLabel() },
-      { label: "DÉCAISSEMENTS", value: formatCurrencyPDF(financialKPIs.totalDecaissements), sub: getCurrencyLabel() },
-      { label: "SOLDE NET", value: formatCurrencyPDF(financialKPIs.soldeCaisse), sub: getCurrencyLabel() },
-      { label: "TRANSACTIONS", value: `${financialKPIs.nombreTransactions.total}`, sub: "OPS" },
-      { label: "MOYENNE ENC.", value: formatCurrencyPDF(Math.round(financialKPIs.moyenneEncaissement)), sub: getCurrencyLabel() }
-    ];
-
-    cards.forEach((card, i) => {
-      const x = 15 + i * (cardWidth + cardMargin);
-      doc.setFillColor(248, 250, 252);
-      doc.setDrawColor(226, 232, 240);
-      doc.roundedRect(x, cardY, cardWidth, cardHeight, 2, 2, 'FD');
-      
-      doc.setFontSize(7.5);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(100, 116, 139);
-      doc.text(card.label, x + 6, cardY + 9);
-      
-      doc.setFontSize(14);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(30, 41, 59);
-      doc.text(card.value, x + 6, cardY + 20);
-      
-      doc.setFontSize(7);
-      doc.setFont('helvetica', 'normal');
-      const metrics = doc.getTextDimensions(card.value);
-      doc.text(card.sub, x + 6 + metrics.w + 2, cardY + 20);
+    const ctx = await startReport({
+      title: 'Rapport de caisse',
+      subtitle: `Transactions du ${formatDate(dateDebut)} au ${formatDate(dateFin)}`,
+      brand: agencyData?.nom || 'Tour Shop',
+      logo: agencyData?.logo || null,
+      orientation: 'landscape',
+      meta: [
+        { label: 'Période', value: `${formatDate(dateDebut)} - ${formatDate(dateFin)}` },
+        ...(agencyData?.pays ? [{ label: 'Pays', value: agencyData.pays }] : []),
+        { label: 'Transactions', value: String(rows.length) },
+      ],
     });
 
-    // Tableau des transactions
-    const tableData = filteredTransactions.slice(0, 50).map((t, i) => [
-      i + 1,
-      formatDate(t.recorded_at || t.created_at, true),
-      t.type === 'encaissement' ? 'ENTRÉE' : 'SORTIE',
-      t.payment_object?.replace(/_/g, ' ').toUpperCase() || 'N/A',
-      t.payment_method === 'cash' ? 'ESPÈCES' : t.payment_method?.replace(/_/g, ' ').toUpperCase(),
-      formatCurrencyPDF(t.amount),
-      t.expedition?.reference || '---'
+    drawKpis(ctx, [
+      { label: 'Solde net', value: formatPDFNumber(k.soldeCaisse), devise, highlight: true, sub: 'Encaissements - décaissements' },
+      { label: 'Encaissements', value: formatPDFNumber(k.totalEncaissements), devise, color: PDF_COLORS.entree, sub: `${k.nombreTransactions.encaissements} opération${k.nombreTransactions.encaissements > 1 ? 's' : ''} · moy. ${formatPDFNumber(k.moyenneEncaissement)}` },
+      { label: 'Décaissements', value: formatPDFNumber(k.totalDecaissements), devise, color: PDF_COLORS.sortie, sub: `${k.nombreTransactions.decaissements} opération${k.nombreTransactions.decaissements > 1 ? 's' : ''} · moy. ${formatPDFNumber(k.moyenneDecaissement)}` },
+      { label: 'Transactions', value: String(rows.length), sub: `Plus grosse entrée : ${formatPDFNumber(k.plusGrosEncaissement)}` },
     ]);
 
-    autoTable(doc, {
-      startY: 90,
-      head: [['#', 'Date & Heure', 'Type', 'Objet', 'Mode Paiement', `Montant (${getCurrencyLabel()})`, 'Réf. Expéd.']],
-      body: tableData,
-      theme: 'grid',
-      // Largeur totale fixée à la largeur de page utile (marges 15mm de
-      // chaque côté) avec cellWidth 'auto' sur les colonnes variables :
-      // jsPDF-autotable répartit l'espace restant entre elles plutôt que de
-      // laisser le tableau plus étroit que la page (les largeurs fixes en
-      // mm ne totalisaient que 195mm sur les ~267mm disponibles en paysage).
-      tableWidth: pageWidth - 30,
-      styles: {
-        fontSize: 8,
-        cellPadding: 3,
-        overflow: 'linebreak',
-        halign: 'left',
-        valign: 'middle',
-        lineColor: [226, 232, 240],
-        lineWidth: 0.1
-      },
-      headStyles: {
-        fillColor: [15, 23, 42],
-        textColor: [255, 255, 255],
-        fontSize: 8,
-        fontStyle: 'bold',
-        halign: 'center'
-      },
+    if (paymentMethodStats.length) {
+      drawSectionTitle(ctx, 'Par moyen de paiement');
+      drawFigures(ctx, paymentMethodStats.map((m) => ({
+        label: `${m.label} (${m.count})`,
+        value: `${formatPDFNumber(m.total)} ${devise}`,
+      })));
+    }
+
+    const right = { halign: 'right' };
+    drawTable(ctx, {
+      head: [[
+        'Date', 'Type', 'Objet', 'Moyen de paiement', 'Expédition',
+        { content: `Entrée (${devise})`, styles: right },
+        { content: `Sortie (${devise})`, styles: right },
+        { content: 'Solde', styles: right },
+      ]],
+      body: rows.map(({ t, entree, solde: s }) => [
+        formatDate(t.recorded_at || t.created_at, true),
+        entree ? 'Entrée' : 'Sortie',
+        libelle(t.payment_object),
+        methode(t.payment_method),
+        t.expedition?.reference || '—',
+        entree ? formatPDFNumber(t.amount) : '',
+        entree ? '' : formatPDFNumber(t.amount),
+        formatPDFNumber(s),
+      ]),
+      foot: [[
+        { content: `TOTAL · ${rows.length} transaction${rows.length > 1 ? 's' : ''}`, colSpan: 5 },
+        { content: formatPDFNumber(k.totalEncaissements), styles: { ...right, textColor: PDF_COLORS.entree } },
+        { content: formatPDFNumber(k.totalDecaissements), styles: { ...right, textColor: PDF_COLORS.sortie } },
+        { content: formatPDFNumber(k.soldeCaisse), styles: right },
+      ]],
       columnStyles: {
-        0: { cellWidth: 10, halign: 'center' },
-        1: { cellWidth: 'auto' },
-        2: { cellWidth: 20, halign: 'center' },
-        3: { cellWidth: 'auto' },
-        4: { cellWidth: 'auto' },
-        5: { cellWidth: 'auto', halign: 'right', fontStyle: 'bold' },
-        6: { cellWidth: 'auto', halign: 'center' }
+        0: { cellWidth: 30 },
+        1: { cellWidth: 18, fontStyle: 'bold' },
+        4: { cellWidth: 32 },
+        5: { cellWidth: 28, halign: 'right', textColor: PDF_COLORS.entree },
+        6: { cellWidth: 28, halign: 'right', textColor: PDF_COLORS.sortie },
+        7: { cellWidth: 28, halign: 'right', fontStyle: 'bold' },
       },
-      alternateRowStyles: {
-        fillColor: [252, 254, 255]
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 1) {
+          data.cell.styles.textColor = data.cell.raw === 'Entrée' ? PDF_COLORS.entree : PDF_COLORS.sortie;
+        }
       },
-      margin: { left: 15, right: 15, bottom: 20 },
-      didDrawPage: (data) => {
-        doc.setFontSize(8);
-        doc.setTextColor(150);
-        doc.text(`Page ${data.pageNumber}`, pageWidth / 2, pageHeight - 10, { align: 'center' });
-      }
     });
 
-    doc.save(`Rapport_Transactions_${dateDebut}_au_${dateFin}.pdf`);
+    finishReport(ctx, `Rapport_Transactions_${dateDebut}_au_${dateFin}`);
     toast.success('Rapport PDF généré avec succès');
   };
 

@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from "react";
+import { expeditionMatchesSearch } from '../utils/search';
 import {
     InboxArrowDownIcon,
     CheckCircleIcon,
@@ -75,7 +76,7 @@ const ReceptionColis = () => {
             const lowQuery = searchQuery.toLowerCase();
             filtered = colisList.filter(item =>
                 item.code_colis?.toLowerCase().includes(lowQuery) ||
-                item.expedition?.reference?.toLowerCase().includes(lowQuery) ||
+                expeditionMatchesSearch(item.expedition, searchQuery) ||
                 item.expedition?.pays_depart?.toLowerCase().includes(lowQuery) ||
                 getCountryName(item.expedition?.code_pays_depart)?.toLowerCase().includes(lowQuery) ||
                 item.designation?.toLowerCase().includes(lowQuery)
@@ -243,7 +244,7 @@ const ReceptionColis = () => {
                                 <input
                                     type="text"
                                     className="block w-full pl-11 pr-4 py-3.5 bg-white border-2 border-slate-200 rounded-lg text-sm font-semibold placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-sm hover:border-slate-300"
-                                    placeholder="Rechercher par code, pays, expédition..."
+                                    placeholder="Code, référence, expéditeur, destinataire..."
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                 />

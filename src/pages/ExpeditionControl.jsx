@@ -9,6 +9,7 @@ import {
 import Spinner from '../components/common/Spinner';
 import { Button } from '../components/ui';
 import SearchableDropdown from '../components/common/SearchableDropdown';
+import ArticleChip from '../components/common/ArticleChip';
 import { useExpedition } from '../hooks/useExpedition';
 import { useAuth } from '../hooks/useAuth';
 import { useTarifs } from '../hooks/useTarifs';
@@ -172,7 +173,7 @@ const ColisClassement = ({ type, categories, products, categoryId, articles, onC
                     options={options}
                     onSelect={(o) => {
                         if (!liste.some((a) => a.produit_id === o.id)) {
-                            onChange({ category_id: categoryId, articles: [...liste, { produit_id: o.id, designation: o.label }] });
+                            onChange({ category_id: categoryId, articles: [...liste, { produit_id: o.id, designation: o.label, quantite: 1 }] });
                         }
                     }}
                     disabled={options.length === 0}
@@ -182,17 +183,13 @@ const ColisClassement = ({ type, categories, products, categoryId, articles, onC
                 {liste.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 mt-2">
                         {liste.map((a, i) => (
-                            <span key={`${a.produit_id || a.designation}-${i}`} className="inline-flex items-center gap-1 pl-2.5 pr-1 py-1 bg-[#007a8c]/10 text-[#005566] rounded-full text-xs font-semibold">
-                                {a.designation}
-                                <button
-                                    type="button"
-                                    aria-label={`Retirer ${a.designation}`}
-                                    onClick={() => onChange({ category_id: categoryId, articles: liste.filter((_, j) => j !== i) })}
-                                    className="w-5 h-5 rounded-full flex items-center justify-center hover:bg-[#007a8c]/20"
-                                >
-                                    <X className="w-3 h-3" />
-                                </button>
-                            </span>
+                            <ArticleChip
+                                key={`${a.produit_id || a.designation}-${i}`}
+                                article={a}
+                                className="bg-[#007a8c]/10 text-[#005566]"
+                                onQuantiteChange={(q) => onChange({ category_id: categoryId, articles: liste.map((x, j) => (j === i ? { ...x, quantite: Math.max(1, q) } : x)) })}
+                                onRemove={() => onChange({ category_id: categoryId, articles: liste.filter((_, j) => j !== i) })}
+                            />
                         ))}
                     </div>
                 )}
@@ -1063,7 +1060,7 @@ const ExpeditionControl = () => {
                                             <div className="flex flex-wrap gap-1.5">
                                                 {colis.designation && <p className="w-full text-xs text-slate-600 mb-0.5">{colis.designation}</p>}
                                                 {colis.articles.map((a, i) => (
-                                                    <span key={i} className="px-2.5 py-1 rounded-full bg-[#007a8c]/10 text-[#005566] text-xs font-semibold">{a.designation}</span>
+                                                    <span key={i} className="px-2.5 py-1 rounded-full bg-[#007a8c]/10 text-[#005566] text-xs font-semibold">{(Number(a.quantite) || 1) > 1 && `${a.quantite} × `}{a.designation}</span>
                                                 ))}
                                             </div>
                                         )}

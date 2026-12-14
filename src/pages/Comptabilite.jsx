@@ -1,8 +1,11 @@
 import { useEffect, useState, useMemo, useRef } from "react";
+import { expeditionMatchesSearch } from '../utils/search';
 import { useNavigate } from "react-router-dom";
 import * as XLSX from 'xlsx';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import {
+  PDF_COLORS, formatPDFNumber, formatPDFPercent,
+  startReport, drawKpis, drawSectionTitle, drawBreakdown, drawFigures, drawTable, finishReport,
+} from '../utils/pdfReport';
 import { useAccounting } from "../hooks/useAccounting";
 import { useAgency } from "../hooks/useAgency";
 import { useAuth } from "../hooks/useAuth";
@@ -191,9 +194,7 @@ const Comptabilite = () => {
     if (searchQuery) {
       const lowerQuery = searchQuery.toLowerCase();
       result = result.filter(item => 
-        item.reference?.toLowerCase().includes(lowerQuery) ||
-        item.expediteur?.nom_prenom?.toLowerCase().includes(lowerQuery) ||
-        item.destinataire?.nom_prenom?.toLowerCase().includes(lowerQuery)
+        expeditionMatchesSearch(item, lowerQuery)
       );
     }
     
@@ -455,231 +456,135 @@ const Comptabilite = () => {
     XLSX.writeFile(workbook, fileName);
   };
 
-  const getBase64ImageFromURL = (url) => {
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.setAttribute("crossOrigin", "anonymous");
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(img, 0, 0);
-        const dataURL = canvas.toDataURL("image/png");
-        resolve(dataURL);
-      };
-      img.onerror = (error) => reject(error);
-      img.src = url;
-    });
-  };
-
-  const formatCurrencyForPDF = (amount) => {
-    // Normal format might include non-breaking spaces that jsPDF doesn't like
-    const formatted = new Intl.NumberFormat('fr-FR').format(amount || 0);
-    return formatted.replace(/\s/g, ' '); // Replace any space (including non-breaking) with regular space
-  };
-
   const handleExportPDF = async () => {
     setIsExportDropdownOpen(false);
     if (!filteredData || filteredData.length === 0) return;
 
-    const doc = new jsPDF({
-      orientation: 'l',
-      unit: 'mm',
-      format: 'a4'
+    // Totaux recalculés sur l'onglet actif (International ou Interville),
+    // comme les cartes de la page - summary.potential mélange les deux.
+    const s = scopedSummary.potential;
+    const d = s.details_agence;
+    const devise = getCurrencyLabel();
+    const isInterville = accountingScope === 'interville';
+    const encaisse = s.total_cash_received;
+    const nbPayes = filteredData.filter((i) => i.statut_paiement === 'paye').length;
+    const nbAutres = filteredData.length - nbPayes;
+    const dateOf = (i) => new Date(i.created_at);
+    const rows = [...filteredData].sort((a, b) => dateOf(a) - dateOf(b));
+
+    const ctx = await startReport({
+      title: 'Rapport comptable',
+      subtitle: `${isInterville ? 'Interville' : 'International'} · ${formatDate(dateDebut)} - ${formatDate(dateFin)}`,
+      brand: agencyData?.nom || 'Tour Shop',
+      logo: agencyData?.logo || null,
+      orientation: 'landscape',
+      meta: [
+        { label: 'Période', value: `${formatDate(dateDebut)} - ${formatDate(dateFin)}` },
+        ...(agencyData?.pays ? [{ label: 'Pays', value: agencyData.pays }] : []),
+        { label: 'Expéditions', value: String(rows.length) },
+      ],
     });
 
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
+    drawKpis(ctx, [
+      { label: 'Part agence', value: formatPDFNumber(s.total_agence), devise, highlight: true, sub: `${formatPDFPercent(s.total_agence, s.total_client_due)} du total client` },
+      { label: 'Total client (dû)', value: formatPDFNumber(s.total_client_due), devise, sub: `${rows.length} expédition${rows.length > 1 ? 's' : ''}` },
+      { label: 'Part backoffice', value: formatPDFNumber(s.total_backoffice), devise, color: PDF_COLORS.backoffice, sub: `${formatPDFPercent(s.total_backoffice, s.total_client_due)} du total` },
+      { label: 'Part livreurs', value: formatPDFNumber(s.total_livreur), devise, color: PDF_COLORS.livreurs, sub: `${formatPDFPercent(s.total_livreur, s.total_client_due)} du total` },
+      { label: 'Encaissé', value: formatPDFNumber(encaisse), devise, color: PDF_COLORS.entree, sub: `${nbPayes} payée${nbPayes > 1 ? 's' : ''} · ${nbAutres} en attente` },
+    ]);
 
-    // -- Header Section --
-    // Header Dark Background
-    doc.setFillColor(15, 23, 42); // slate-900
-    doc.rect(0, 0, pageWidth, 45, 'F');
-
-    // Logo (if available)
-    let logoBase64 = null;
-    if (agencyData?.logo) {
-      try {
-        logoBase64 = await getBase64ImageFromURL(agencyData.logo);
-      } catch (e) {
-        console.error("Error loading logo for PDF", e);
-      }
-    }
-
-    if (logoBase64) {
-      doc.addImage(logoBase64, 'PNG', 15, 10, 20, 20);
-      // Title
-      doc.setTextColor(255, 255, 255);
-      doc.setFontSize(24);
-      doc.setFont('helvetica', 'bold');
-      doc.text("RAPPORT COMPTABLE AGENCE", 40, 22);
-      
-      doc.setFontSize(14);
-      doc.setFont('helvetica', 'normal');
-      doc.text(agencyData?.nom?.toUpperCase() || "TOUR SHOP", 40, 32);
-    } else {
-      // Title without logo offset
-      doc.setTextColor(255, 255, 255);
-      doc.setFontSize(24);
-      doc.setFont('helvetica', 'bold');
-      doc.text("RAPPORT COMPTABLE AGENCE", 15, 22);
-      
-      doc.setFontSize(14);
-      doc.setFont('helvetica', 'normal');
-      doc.text(agencyData?.nom?.toUpperCase() || "TOUR SHOP", 15, 32);
-    }
-
-    // Right Header Info
-    doc.setFontSize(9);
-    doc.setTextColor(200, 200, 200);
-    const dateText = `PERIODE : DU ${formatDate(dateDebut)} AU ${formatDate(dateFin)}`;
-    const countryText = `PAYS : ${agencyData?.pays || "FRANCE"}`;
-    const issueDate = `EDITE LE : ${formatDate(new Date())}`;
-    
-    doc.text(dateText, pageWidth - 15, 18, { align: 'right' });
-    doc.text(countryText, pageWidth - 15, 26, { align: 'right' });
-    doc.text(issueDate, pageWidth - 15, 34, { align: 'right' });
-
-    // -- Summary Cards Section --
-    const cardY = 55;
-    const cardMargin = 4;
-    const totalCardWidth = pageWidth - 30; // 180mm
-    const cardWidth = (totalCardWidth - (3 * cardMargin)) / 4;
-    const cardHeight = 28;
-
-    const cards = [
-      { label: "POTENTIEL (DO)", value: formatCurrencyForPDF(summary.potential?.total_client_due), sub: getCurrencyLabel(), color: [248, 250, 252], borderColor: [226, 232, 240] },
-      { label: "PART BACKOFFICE", value: formatCurrencyForPDF(summary.potential?.total_backoffice), sub: getCurrencyLabel(), color: [30, 41, 59], textColor: [255, 255, 255], borderColor: [15, 23, 42] },
-      { label: "PART AGENCE", value: formatCurrencyForPDF(summary.potential?.total_agence), sub: getCurrencyLabel(), color: [248, 250, 252], borderColor: [226, 232, 240] },
-      { label: "VOL. EXPEDITIONS", value: `${filteredData.length}`, sub: "EXP.", color: [248, 250, 252], borderColor: [226, 232, 240] }
-    ];
-
-    cards.forEach((card, i) => {
-      const x = 15 + i * (cardWidth + cardMargin);
-      
-      // Card BG
-      doc.setFillColor(...card.color);
-      doc.setDrawColor(...(card.borderColor || [226, 232, 240]));
-      doc.roundedRect(x, cardY, cardWidth, cardHeight, 2, 2, 'FD');
-      
-      // Card Label
-      doc.setFontSize(7.5);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(card.textColor ? 200 : 100, card.textColor ? 200 : 116, card.textColor ? 200 : 139);
-      doc.text(card.label, x + 6, cardY + 9);
-      
-      // Card Value
-      doc.setFontSize(14);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(card.textColor ? 255 : 30, card.textColor ? 255 : 41, card.textColor ? 255 : 59);
-      const valText = card.value;
-      const metrics = doc.getTextDimensions(valText);
-      doc.text(valText, x + 6, cardY + 20);
-      
-      // Card Sub (FCFA / EXP)
-      doc.setFontSize(7);
-      doc.setFont('helvetica', 'normal');
-      doc.text(card.sub, x + 6 + metrics.w + 2, cardY + 20);
+    drawSectionTitle(ctx, 'Répartition du total client');
+    drawBreakdown(ctx, {
+      total: s.total_client_due,
+      devise,
+      segments: [
+        { label: 'Agence', value: s.total_agence, color: PDF_COLORS.agence },
+        { label: 'Backoffice', value: s.total_backoffice, color: PDF_COLORS.backoffice },
+        { label: 'Livreurs', value: s.total_livreur, color: PDF_COLORS.livreurs },
+      ],
     });
 
-    // -- Détail Commissions Agence Section --
-    if (summary.potential?.details_agence) {
-      const detailY = 90;
-      doc.setFillColor(239, 246, 255); // blue-50
-      doc.setDrawColor(191, 219, 254); // blue-200
-      doc.roundedRect(15, detailY, pageWidth - 30, 18, 2, 2, 'FD');
-      
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(30, 64, 175); // blue-800
-      doc.text("DÉTAIL COMMISSIONS AGENCE", 20, detailY + 6);
-      
-      const detailItems = [
-        { label: "Marge Prestation", value: summary.potential.details_agence.marge_prestation },
-        { label: "Com. Enlèvement", value: summary.potential.details_agence.com_enlevement },
-        { label: "Com. Emballage", value: summary.potential.details_agence.com_emballage },
-        { label: "Com. Livraison", value: summary.potential.details_agence.com_livraison },
-        { label: "Com. Retard", value: summary.potential.details_agence.com_retard }
-      ];
-      
-      const itemWidth = (pageWidth - 40) / 5;
-      detailItems.forEach((item, i) => {
-        const x = 20 + i * itemWidth;
-        doc.setFontSize(6.5);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text(item.label, x, detailY + 11);
-        
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(37, 99, 235); // blue-600
-        doc.text(formatCurrencyForPDF(item.value) + " " + getCurrencyLabel(), x, detailY + 16);
-      });
-    }
+    drawSectionTitle(ctx, 'Détail des commissions agence');
+    drawFigures(ctx, [
+      ...(isInterville
+        ? [
+            { label: 'Trajet (départ)', value: `${formatPDFNumber(d.trajet_depart)} ${devise}` },
+            { label: 'Trajet (arrivée)', value: `${formatPDFNumber(d.trajet_arrivee)} ${devise}` },
+          ]
+        : [
+            { label: 'Marge prestation', value: `${formatPDFNumber(d.marge_prestation)} ${devise}` },
+            { label: 'Com. retard', value: `${formatPDFNumber(d.com_retard)} ${devise}` },
+          ]),
+      { label: 'Com. enlèvement', value: `${formatPDFNumber(d.com_enlevement)} ${devise}` },
+      { label: 'Com. emballage', value: `${formatPDFNumber(d.com_emballage)} ${devise}` },
+      { label: 'Com. livraison', value: `${formatPDFNumber(d.com_livraison)} ${devise}` },
+      ...(d.retenue_parrainage > 0 ? [{ label: 'Retenue parrainage', value: `- ${formatPDFNumber(d.retenue_parrainage)} ${devise}`, color: PDF_COLORS.sortie }] : []),
+    ]);
 
-    // -- Table Section --
-    const tableData = filteredData.map(item => {
-      const agenceTotal = (parseFloat(item.accounting_details?.agence_depart || 0) + parseFloat(item.accounting_details?.agence_arrivee || 0));
-      const backofficeTotal = (parseFloat(item.accounting_details?.backoffice_depart || 0) + parseFloat(item.accounting_details?.backoffice_arrivee || 0));
-      const livreurTotal = (parseFloat(item.accounting_details?.livreur_depart || 0) + parseFloat(item.accounting_details?.livreur_arrivee || 0));
-      
-      return [
-        item.reference + "\n" + (item.expediteur?.nom_prenom || "---"),
-        formatDate(item.created_at) + "\n" + (agencyData?.nom || "---"),
-        formatCurrencyForPDF(item.accounting_details?.total_client_due),
-        formatCurrencyForPDF(backofficeTotal),
-        formatCurrencyForPDF(agenceTotal),
-        formatCurrencyForPDF(livreurTotal),
-        `Exp: ${item.statut_paiement === 'paye' ? 'REGLE' : 'NON REGLE'}\nFrais: ${item.statut_paiement === 'paye' ? 'REGLE' : 'NON REGLE'}`
-      ];
-    });
+    const parts = (i) => {
+      const a = i.accounting_details || {};
+      const n = (k) => parseFloat(a[k] || 0);
+      return {
+        total: n('total_client_due'),
+        agence: n('agence_depart') + n('agence_arrivee'),
+        backoffice: n('backoffice_depart') + n('backoffice_arrivee'),
+        livreurs: n('livreur_depart') + n('livreur_arrivee'),
+      };
+    };
+    const right = { halign: 'right' };
 
-    autoTable(doc, {
-      startY: summary.potential?.details_agence ? 115 : 95,
-      head: [['Expédition', 'Date / Agence', 'À Percevoir', 'Part Backoffice', 'Part Agence', 'Part Livreurs', 'État Règlements']],
-      body: tableData,
-      theme: 'grid',
-      styles: {
-        fontSize: 8,
-        cellPadding: 3,
-        overflow: 'linebreak',
-        halign: 'left',
-        valign: 'middle',
-        lineColor: [226, 232, 240],
-        lineWidth: 0.1
-      },
-      headStyles: {
-        fillColor: [15, 23, 42],
-        textColor: [255, 255, 255],
-        fontSize: 8,
-        fontStyle: 'bold',
-        halign: 'center',
-        valign: 'middle'
-      },
+    drawTable(ctx, {
+      head: [[
+        'Date', 'Référence', 'Expéditeur', 'Type', 'Trajet',
+        { content: `Total client (${devise})`, styles: right },
+        { content: 'Agence', styles: right },
+        { content: 'Backoffice', styles: right },
+        { content: 'Livreurs', styles: right },
+        { content: 'Paiement', styles: { halign: 'center' } },
+      ]],
+      body: rows.map((i) => {
+        const p = parts(i);
+        return [
+          formatDate(i.created_at),
+          i.reference || '—',
+          i.expediteur?.nom_prenom || '—',
+          getTypeLabel(i.type_expedition),
+          `${i.code_pays_depart || '?'} > ${i.code_pays_destination || '?'}`,
+          formatPDFNumber(p.total),
+          formatPDFNumber(p.agence),
+          formatPDFNumber(p.backoffice),
+          formatPDFNumber(p.livreurs),
+          getStatusLabel(i.statut_paiement),
+        ];
+      }),
+      foot: [[
+        { content: `TOTAL · ${rows.length} expédition${rows.length > 1 ? 's' : ''}`, colSpan: 5 },
+        { content: formatPDFNumber(s.total_client_due), styles: right },
+        { content: formatPDFNumber(s.total_agence), styles: right },
+        { content: formatPDFNumber(s.total_backoffice), styles: right },
+        { content: formatPDFNumber(s.total_livreur), styles: right },
+        { content: `${nbPayes} / ${rows.length} payées`, styles: { halign: 'center' } },
+      ]],
       columnStyles: {
-        0: { cellWidth: 40, halign: 'left', valign: 'middle' }, // Expédition
-        1: { cellWidth: 28, halign: 'left', valign: 'middle' }, // Date / Agence
-        2: { cellWidth: 26, halign: 'right', valign: 'middle', fontStyle: 'bold' }, // À Percevoir
-        3: { cellWidth: 26, halign: 'right', valign: 'middle', fontStyle: 'bold' }, // Part Backoffice
-        4: { cellWidth: 26, halign: 'right', valign: 'middle', fontStyle: 'bold', textColor: [37, 99, 235] }, // Part Agence
-        5: { cellWidth: 22, halign: 'right', valign: 'middle' }, // Part Livreurs
-        6: { cellWidth: 22, halign: 'center', valign: 'middle', fontSize: 6.5, textColor: [100, 116, 139] } // État
+        0: { cellWidth: 19 },
+        1: { cellWidth: 32, fontStyle: 'bold' },
+        2: { cellWidth: 'auto' },
+        3: { cellWidth: 24 },
+        4: { cellWidth: 15, halign: 'center' },
+        5: { cellWidth: 26, halign: 'right', fontStyle: 'bold' },
+        6: { cellWidth: 23, halign: 'right', fontStyle: 'bold', textColor: PDF_COLORS.agence },
+        7: { cellWidth: 23, halign: 'right', textColor: PDF_COLORS.backoffice },
+        8: { cellWidth: 21, halign: 'right', textColor: PDF_COLORS.livreurs },
+        9: { cellWidth: 20, halign: 'center', fontStyle: 'bold' },
       },
-      alternateRowStyles: {
-        fillColor: [252, 254, 255]
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 9) {
+          data.cell.styles.textColor = data.cell.raw === 'Payé' ? PDF_COLORS.entree : PDF_COLORS.attente;
+        }
       },
-      margin: { left: 15, right: 15, bottom: 20 },
-      didDrawPage: (data) => {
-        // Footer
-        doc.setFontSize(8);
-        doc.setTextColor(150);
-        doc.text(`Page ${data.pageNumber}`, pageWidth / 2, pageHeight - 10, { align: 'center' });
-      }
     });
 
-    // Save PDF
-    doc.save(`Rapport_Compta_${dateDebut}_au_${dateFin}.pdf`);
+    finishReport(ctx, `Rapport_comptable_${isInterville ? 'Interville' : 'International'}_${dateDebut}_au_${dateFin}`);
   };
 
   return (
@@ -961,7 +866,7 @@ const Comptabilite = () => {
             <input
               type="text"
               className="w-full pl-8 sm:pl-9 pr-2.5 sm:pr-3 py-1.5 bg-white border-2 border-slate-400 rounded-lg text-xs sm:text-sm placeholder:text-slate-400 focus:outline-none focus:border-slate-300 transition-all font-medium"
-              placeholder="Rechercher..."
+              placeholder="Référence, expéditeur, destinataire..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />

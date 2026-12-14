@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useExpedition } from "../hooks/useExpedition";
+import { expeditionMatchesSearch } from '../utils/search';
 import { useAuth } from "../hooks/useAuth";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { useRealtimeRefetch } from "../hooks/useRealtimeRefetch";
@@ -25,14 +26,21 @@ import { getCountryName } from "../utils/countries";
 import { expeditionsApi } from "../utils/api/expeditions";
 import { agencesApi } from "../utils/api/agences";
 
+// Dernière liste connue, affichée immédiatement au retour sur la page.
+const envoiCache = { data: null, meta: null };
+
 const Colis = () => {
     const { currentUser } = useAuth();
     const {
-        expeditions, meta, loadExpeditions, status, lastFilters,
-        receiveColisDepart, sendColisToEntrepot, resetStatus, message, error
+        sendColisToEntrepot, resetStatus, message, error
     } = useExpedition();
-    const loadingColis = status === 'loading';
-    const [currentPage, setCurrentPage] = useState(lastFilters?.page || 1);
+    // Liste propre à cette page (et non celle de la page Expéditions, filtrée
+    // par date et paginée par 20) : toutes les expéditions de départ encore à
+    // envoyer, quelle que soit leur date de création.
+    const [expeditions, setExpeditions] = useState(envoiCache.data);
+    const [meta, setMeta] = useState(envoiCache.meta);
+    const [loadingColis, setLoadingColis] = useState(false);
+    const [currentPage, setCurrentPage] = useState(1);
     const [selectedCodes, setSelectedCodes] = useState([]);
     const [processing, setProcessing] = useState(false);
     const [scannerOpen, setScannerOpen] = useState(false);
@@ -85,32 +93,32 @@ const Colis = () => {
         !!currentUser?.agence_id
     );
 
-    // Helper to get today's date in YYYY-MM-DD
-    const getTodayDate = () => {
-        const now = new Date();
-        return now.toISOString().split('T')[0];
-    };
-
-    // Helper to get first day of current month in YYYY-MM-DD
-    const getFirstDayOfMonth = () => {
-        const now = new Date();
-        return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-    };
-
     const [searchQuery, setSearchQuery] = useState("");
 
-    const fetchColisData = (force = false) => {
-        loadExpeditions({
+    // Toujours rechargé à l'ouverture ; le cache ne sert qu'à afficher la
+    // dernière liste connue pendant ce rechargement.
+    const fetchColisData = async () => {
+        setLoadingColis(true);
+        const result = await expeditionsApi.listExpeditions({
+            mode: 'depart',
+            status: 'accepted,recu_agence_depart',
+            per_page: 100,
             page: currentPage,
-            date_debut: lastFilters?.date_debut || getFirstDayOfMonth(),
-            date_fin: lastFilters?.date_fin || getTodayDate()
-        }, force);
+        });
+        if (result.success) {
+            Object.assign(envoiCache, { data: result.data, meta: result.meta });
+            setExpeditions(result.data);
+            setMeta(result.meta);
+        } else {
+            toast.error(result.message);
+        }
+        setLoadingColis(false);
     };
 
     useEffect(() => {
         fetchColisData();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [currentPage]); // ✅ Retrait de loadExpeditions des dépendances
+    }, [currentPage]);
 
     useRealtimeRefetch(() => fetchColisData(true), { enabled: !!currentUser?.agence_id });
 
@@ -201,7 +209,7 @@ const Colis = () => {
         return tabColis.filter(item =>
             item.code_colis?.toLowerCase().includes(lowerQuery) ||
             item.designation?.toLowerCase().includes(lowerQuery) ||
-            item.expedition?.reference?.toLowerCase().includes(lowerQuery) ||
+            expeditionMatchesSearch(item.expedition, searchQuery) ||
             item.category?.nom?.toLowerCase().includes(lowerQuery) ||
             item.articles?.some(a => {
                 const designation = a.designation || a;
@@ -216,7 +224,7 @@ const Colis = () => {
         if (!searchQuery) return tabExpeditionsInterville;
         const lowerQuery = searchQuery.toLowerCase();
         return tabExpeditionsInterville.filter(exp =>
-            exp.reference?.toLowerCase().includes(lowerQuery) ||
+            expeditionMatchesSearch(exp, searchQuery) ||
             exp.agence_arrivee?.nom_agence?.toLowerCase().includes(lowerQuery) ||
             exp.commune_depart_nom?.toLowerCase().includes(lowerQuery) ||
             exp.commune_arrivee_nom?.toLowerCase().includes(lowerQuery) ||
@@ -269,10 +277,11 @@ const Colis = () => {
     const handleBulkAction = async () => {
         if (selectedCodes.length === 0) return;
         setProcessing(true);
-        await sendColisToEntrepot(selectedCodes);
+        const res = await sendColisToEntrepot(selectedCodes);
         // Jouer un son de succès après l'envoi
-        if (!error) {
+        if (res?.meta?.requestStatus === 'fulfilled') {
             soundNotification.playScanSound();
+            fetchColisData(true);
         }
         // Réinitialiser le set des colis scannés après envoi
         scannedCodesRef.current.clear();
@@ -500,7 +509,7 @@ const Colis = () => {
                     <input
                         type="text"
                         className="w-full pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
-                        placeholder="Rechercher..."
+                        placeholder="Code, référence, expéditeur, destinataire..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />

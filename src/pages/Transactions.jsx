@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
+import { expeditionMatchesSearch } from '../utils/search';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
@@ -141,7 +142,7 @@ const Transactions = () => {
       result = result.filter(t => 
         t.reference?.toLowerCase().includes(q) ||
         t.expediteur?.nom_prenom?.toLowerCase().includes(q) ||
-        t.expedition?.reference?.toLowerCase().includes(q) ||
+        expeditionMatchesSearch(t.expedition, q) ||
         t.payment_object?.toLowerCase().includes(q)
       );
     }
