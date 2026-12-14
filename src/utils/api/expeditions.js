@@ -706,5 +706,59 @@ export const expeditionsApi = {
                 errors: error.errors || error.response?.data?.errors,
             };
         }
-    }
+    },
+
+    async modifierContact(expeditionId, data) {
+        try {
+            const url = API_ENDPOINTS.EXPEDITIONS.MODIFIER_CONTACT.replace(':id', expeditionId);
+            const response = await apiService.put(url, data);
+            return {
+                success: response.success !== false,
+                data: response.expedition || response.data || response,
+                message: response.message || "Contact modifié",
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error.message || "Erreur lors de la modification",
+                errors: error.errors || error.response?.data?.errors,
+            };
+        }
+    },
+
+    async demandeAnnulation(expeditionId, motif) {
+        try {
+            const url = API_ENDPOINTS.EXPEDITIONS.DEMANDE_ANNULATION.replace(':id', expeditionId);
+            const response = await apiService.post(url, { motif });
+            return {
+                success: response.success !== false,
+                data: response.expedition || response.data || response,
+                message: response.message || "Demande envoyée",
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error.message || "Erreur lors de la demande d'annulation",
+                errors: error.errors || error.response?.data?.errors,
+            };
+        }
+    },
+
+    async validerAnnulationClient(expeditionId, action, motifRefus = null) {
+        try {
+            const url = API_ENDPOINTS.EXPEDITIONS.VALIDER_ANNULATION_CLIENT.replace(':id', expeditionId);
+            const response = await apiService.post(url, { action, motif_refus: motifRefus });
+            return {
+                success: response.success !== false,
+                data: response.expedition || response.data || response,
+                message: response.message || "Décision enregistrée",
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error.message || "Erreur lors de la validation",
+                errors: error.errors || error.response?.data?.errors,
+            };
+        }
+    },
 };

@@ -183,6 +183,79 @@ const ExpeditionDetails = () => {
     };
 
     const [isConfirmingReceptionArrivee, setIsConfirmingReceptionArrivee] = React.useState(false);
+
+    // Modifier contact
+    const [isModifierContactOpen, setIsModifierContactOpen] = React.useState(false);
+    const [contactForm, setContactForm] = React.useState({ type: 'expediteur', nom_prenom: '', telephone: '', email: '' });
+    const [isSavingContact, setIsSavingContact] = React.useState(false);
+
+    const handleOpenModifierContact = (type) => {
+        const src = type === 'expediteur' ? expediteur : destinataire;
+        setContactForm({ type, nom_prenom: src?.nom_prenom || '', telephone: src?.telephone || '', email: src?.email || '' });
+        setIsModifierContactOpen(true);
+    };
+
+    const handleSaveContact = async () => {
+        setIsSavingContact(true);
+        try {
+            const payload = { [contactForm.type]: { nom_prenom: contactForm.nom_prenom, telephone: contactForm.telephone, email: contactForm.email || null } };
+            const result = await expeditionsApi.modifierContact(expedition.id, payload);
+            if (result.success) {
+                toast.success(result.message);
+                getExpeditionDetails(id);
+                setIsModifierContactOpen(false);
+            } else {
+                toast.error(result.message);
+            }
+        } finally {
+            setIsSavingContact(false);
+        }
+    };
+
+    // Annulation
+    const [isAnnulationOpen, setIsAnnulationOpen] = React.useState(false);
+    const [motifAnnulation, setMotifAnnulation] = React.useState('');
+    const [isSubmittingAnnulation, setIsSubmittingAnnulation] = React.useState(false);
+
+    const handleDemandeAnnulation = async () => {
+        if (!motifAnnulation.trim()) return;
+        setIsSubmittingAnnulation(true);
+        try {
+            const result = await expeditionsApi.demandeAnnulation(expedition.id, motifAnnulation.trim());
+            if (result.success) {
+                toast.success(result.message);
+                getExpeditionDetails(id);
+                setIsAnnulationOpen(false);
+                setMotifAnnulation('');
+            } else {
+                toast.error(result.message);
+            }
+        } finally {
+            setIsSubmittingAnnulation(false);
+        }
+    };
+
+    // Valider/rejeter annulation client (agence a le colis)
+    const [isValidationAnnulationOpen, setIsValidationAnnulationOpen] = React.useState(false);
+    const [motifRefusAnnulation, setMotifRefusAnnulation] = React.useState('');
+    const [isValidatingAnnulation, setIsValidatingAnnulation] = React.useState(false);
+
+    const handleValiderAnnulation = async (action) => {
+        setIsValidatingAnnulation(true);
+        try {
+            const result = await expeditionsApi.validerAnnulationClient(expedition.id, action, action === 'rejeter' ? motifRefusAnnulation : null);
+            if (result.success) {
+                toast.success(result.message);
+                getExpeditionDetails(id);
+                setIsValidationAnnulationOpen(false);
+                setMotifRefusAnnulation('');
+            } else {
+                toast.error(result.message);
+            }
+        } finally {
+            setIsValidatingAnnulation(false);
+        }
+    };
     const handleConfirmerReceptionArrivee = async () => {
         setIsConfirmingReceptionArrivee(true);
         try {
@@ -461,6 +534,45 @@ const ExpeditionDetails = () => {
                                         <span className="hidden sm:inline">Décider annexes</span>
                                     </button>
                                 )}
+
+                                {/* Modifier contact : disponible tant que pas annulée/livrée */}
+                                {!['annulee', 'livree'].includes(expedition.statut_expedition) && (
+                                    <button
+                                        onClick={() => handleOpenModifierContact('expediteur')}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 text-slate-700 border border-slate-200 hover:bg-slate-100 transition-colors"
+                                        title="Modifier les informations de l'expéditeur ou du destinataire"
+                                    >
+                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                                        <span className="hidden sm:inline">Modifier contact</span>
+                                    </button>
+                                )}
+
+                                {/* Demande d'annulation / annulation directe */}
+                                {!['annulee', 'livree', 'depart_expedition_succes'].includes(expedition.statut_expedition)
+                                    && expedition.demande_annulation_statut !== 'en_attente' && (
+                                    <button
+                                        onClick={() => { setMotifAnnulation(''); setIsAnnulationOpen(true); }}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition-colors"
+                                        title="Annuler cette expédition"
+                                    >
+                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                                        <span className="hidden sm:inline">Annuler expédition</span>
+                                    </button>
+                                )}
+
+                                {/* Valider/rejeter une demande d'annulation du client */}
+                                {expedition.demande_annulation_statut === 'en_attente'
+                                    && expedition.demande_annulation_par === 'client' && (
+                                    <button
+                                        onClick={() => { setMotifRefusAnnulation(''); setIsValidationAnnulationOpen(true); }}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100 transition-colors"
+                                        title="Le client demande l'annulation de cette expédition"
+                                    >
+                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                        <span className="hidden sm:inline">Annulation client</span>
+                                    </button>
+                                )}
+
                             </div>
                         </div>
                     </div>
@@ -839,6 +951,120 @@ const ExpeditionDetails = () => {
                         getExpeditionDetails(expedition.id);
                     }}
                 />
+            )}
+
+            {/* Modal modifier contact */}
+            {isModifierContactOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+                    <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+                        <h3 className="text-base font-bold text-slate-900">Modifier le contact</h3>
+                        <div className="flex gap-2">
+                            {['expediteur', 'destinataire'].map((t) => (
+                                <button key={t}
+                                    onClick={() => handleOpenModifierContact(t)}
+                                    className={`flex-1 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${contactForm.type === t ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                                >
+                                    {t === 'expediteur' ? 'Expéditeur' : 'Destinataire'}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="space-y-3">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700 mb-1">Nom & Prénom</label>
+                                <input type="text" value={contactForm.nom_prenom}
+                                    onChange={(e) => setContactForm(f => ({ ...f, nom_prenom: e.target.value }))}
+                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700 mb-1">Téléphone</label>
+                                <input type="text" value={contactForm.telephone}
+                                    onChange={(e) => setContactForm(f => ({ ...f, telephone: e.target.value }))}
+                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-700 mb-1">Email (optionnel)</label>
+                                <input type="email" value={contactForm.email}
+                                    onChange={(e) => setContactForm(f => ({ ...f, email: e.target.value }))}
+                                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                            </div>
+                        </div>
+                        <div className="flex gap-3 pt-2">
+                            <button onClick={() => setIsModifierContactOpen(false)}
+                                className="flex-1 py-2 rounded-lg text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50"
+                            >Annuler</button>
+                            <button onClick={handleSaveContact} disabled={isSavingContact || !contactForm.nom_prenom || !contactForm.telephone}
+                                className="flex-1 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >{isSavingContact ? 'Enregistrement...' : 'Enregistrer'}</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal demande d'annulation */}
+            {isAnnulationOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+                    <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+                        <h3 className="text-base font-bold text-slate-900">Annuler l'expédition</h3>
+                        <p className="text-sm text-slate-600">
+                            {['en_attente', 'accepted', 'en_cours_enlevement', 'recu_agence_depart'].includes(expedition.statut_expedition)
+                                ? "Le colis est encore en agence. L'annulation sera immédiate."
+                                : "Le colis est en transit. Une demande sera envoyée au backoffice pour validation."}
+                        </p>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-1">Motif de l'annulation <span className="text-red-500">*</span></label>
+                            <textarea value={motifAnnulation}
+                                onChange={(e) => setMotifAnnulation(e.target.value)}
+                                rows={3} placeholder="Expliquez la raison de l'annulation..."
+                                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500 resize-none"
+                            />
+                        </div>
+                        <div className="flex gap-3 pt-2">
+                            <button onClick={() => setIsAnnulationOpen(false)}
+                                className="flex-1 py-2 rounded-lg text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50"
+                            >Annuler</button>
+                            <button onClick={handleDemandeAnnulation} disabled={isSubmittingAnnulation || !motifAnnulation.trim()}
+                                className="flex-1 py-2 rounded-lg text-sm font-semibold bg-red-600 text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >{isSubmittingAnnulation ? 'Envoi...' : 'Confirmer'}</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal valider/rejeter demande annulation client */}
+            {isValidationAnnulationOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+                    <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 space-y-4">
+                        <h3 className="text-base font-bold text-slate-900">Demande d'annulation client</h3>
+                        <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 text-sm text-orange-800">
+                            <span className="font-semibold">Motif :</span> {expedition.demande_annulation_motif || '—'}
+                        </div>
+                        <p className="text-sm text-slate-600">
+                            Accepter annulera immédiatement l'expédition. Rejeter la maintient en cours.
+                        </p>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-700 mb-1">Motif de refus (si rejet)</label>
+                            <input type="text" value={motifRefusAnnulation}
+                                onChange={(e) => setMotifRefusAnnulation(e.target.value)}
+                                placeholder="Optionnel"
+                                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                        </div>
+                        <div className="flex gap-3 pt-2">
+                            <button onClick={() => setIsValidationAnnulationOpen(false)}
+                                className="flex-1 py-2 rounded-lg text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50"
+                            >Fermer</button>
+                            <button onClick={() => handleValiderAnnulation('rejeter')} disabled={isValidatingAnnulation}
+                                className="flex-1 py-2 rounded-lg text-sm font-semibold bg-slate-600 text-white hover:bg-slate-700 disabled:opacity-50"
+                            >{isValidatingAnnulation ? '...' : 'Rejeter'}</button>
+                            <button onClick={() => handleValiderAnnulation('accepter')} disabled={isValidatingAnnulation}
+                                className="flex-1 py-2 rounded-lg text-sm font-semibold bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                            >{isValidatingAnnulation ? '...' : 'Accepter'}</button>
+                        </div>
+                    </div>
+                </div>
             )}
         </div>
     );

@@ -177,6 +177,9 @@ export const API_ENDPOINTS = {
     // l'agence de destination elle-même - voir cahier des charges §8.1
     // et AgenceExpeditionController::confirmReceptionArrivee.
     CONFIRMER_RECEPTION_ARRIVEE: "/expedition/agence/:id/confirmer-reception-arrivee",
+    MODIFIER_CONTACT: "/agence/expedition/:id/modifier-contact",
+    DEMANDE_ANNULATION: "/agence/expedition/:id/demande-annulation",
+    VALIDER_ANNULATION_CLIENT: "/agence/expedition/:id/valider-annulation-client",
   },
 
   // Produits
