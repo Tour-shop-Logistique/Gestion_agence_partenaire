@@ -16,8 +16,8 @@ const TYPE_LABELS = {
     interville: 'Interville',
 };
 
-// Mise en page impression : l'en-tête (thead) et le pied (tfoot) du tableau
-// principal sont répétés par le navigateur sur chaque page imprimée.
+// Impression : en-tête et certification une seule fois ; le pied de page est fixé
+// en bas de chaque feuille (position fixed), le tfoot vide lui réserve la place.
 // :where() garde la spécificité d'un simple "p" : neutralise la règle globale
 // "p { text-body text-gray-700 }" (index.css) sans écraser les classes Tailwind.
 // Conçu pour l'impression noir et blanc : texte noir, aucun aplat foncé.
@@ -28,7 +28,10 @@ const PRINT_CSS = `
 .receipt-a4 .no-break { break-inside: avoid; page-break-inside: avoid; }
 @media print {
   .receipt-a4 { width: auto !important; min-height: 0 !important; padding: 0 !important; }
+  .receipt-a4 .receipt-footer { position: fixed; left: 0; right: 0; bottom: 0; padding-top: 0; background: #fff; }
 }
+.receipt-a4 .receipt-footer-spacer { display: none; }
+@media print { .receipt-a4 .receipt-footer-spacer { display: table-footer-group; } }
 `;
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
@@ -158,15 +161,18 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
     return (
         <div
             ref={ref}
-            className="receipt-a4 bg-white text-black text-[12px] leading-normal"
+            className="receipt-a4 flex flex-col bg-white text-black text-[12px] leading-normal"
             style={{ width: '210mm', minHeight: '297mm', padding: '12mm 14mm' }}
         >
             <style>{PRINT_CSS}</style>
             <table className="w-full border-collapse">
-                {/* En-tête répété sur chaque page */}
-                <thead>
+                {/* Réserve la place du pied de page fixe sur chaque page imprimée */}
+                <tfoot className="receipt-footer-spacer"><tr><td className="p-0"><div className="h-12" /></td></tr></tfoot>
+                <tbody>
                     <tr>
-                        <td className="p-0 pb-6">
+                        <td className="p-0">
+                            {/* En-tête (première page uniquement) */}
+                            <div className="pb-6">
                             <div className="h-2 bg-black rounded-full mb-5" />
                             <div className="flex items-start justify-between gap-8">
                                 <div className="flex items-center gap-4 min-w-0">
@@ -188,41 +194,8 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                                     <p className="text-[11.5px] font-medium text-zinc-800 mt-1.5">{format(date, "dd MMMM yyyy 'à' HH:mm", { locale: fr })}</p>
                                 </div>
                             </div>
-                        </td>
-                    </tr>
-                </thead>
-
-                {/* Pied répété sur chaque page */}
-                <tfoot>
-                    <tr>
-                        <td className="p-0 pt-6">
-                            <div className="flex items-stretch rounded-lg overflow-hidden border-[1.5px] border-black">
-                                <div className="bg-black w-10 shrink-0 flex items-center justify-center">
-                                    <span className="text-white text-[18px] font-extrabold leading-none">!</span>
-                                </div>
-                                <div className="px-4 py-2.5">
-                                    <p className="text-[11.5px] font-bold text-black uppercase leading-[1.55]">
-                                        Je certifie et j'assume toutes les conséquences en cas d'avarie et de fausse déclaration sur la nature des colis.
-                                    </p>
-                                    <p className="text-[11px] font-semibold text-zinc-800 uppercase leading-[1.55] mt-1">
-                                        NB : en cas de saisie douanière pour des contrôles de non-conformité, aucun remboursement n'est envisagé.
-                                    </p>
-                                </div>
                             </div>
-                            <div className="flex items-center justify-between mt-3 pt-2 border-t-2 border-black text-[10.5px] font-medium text-zinc-800">
-                                <span>{agencyName}{agencyPhone ? `  ·  ${agencyPhone}` : ''}</span>
-                                <span className="flex items-center gap-1.5">
-                                    Facture N° {invoiceNumber}  ·  Propulsé par
-                                    <img src={AppLogo} alt="Tour Shop" className="h-4 w-auto object-contain" />
-                                </span>
-                            </div>
-                        </td>
-                    </tr>
-                </tfoot>
 
-                <tbody>
-                    <tr>
-                        <td className="p-0">
                             {/* Informations clés */}
                             <div className="no-break grid grid-cols-5 border-y-2 border-black divide-x divide-zinc-400 mb-6">
                                 {[
@@ -317,10 +290,36 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                                     </div>
                                 </div>
                             </div>
+
+                            {/* Certification, après le total */}
+                            <div className="no-break mt-6 flex items-stretch rounded-lg overflow-hidden border-[1.5px] border-black">
+                                <div className="bg-black w-10 shrink-0 flex items-center justify-center">
+                                    <span className="text-white text-[18px] font-extrabold leading-none">!</span>
+                                </div>
+                                <div className="px-4 py-2.5">
+                                    <p className="text-[11.5px] font-bold text-black uppercase leading-[1.55]">
+                                        Je certifie et j'assume toutes les conséquences en cas d'avarie et de fausse déclaration sur la nature des colis.
+                                    </p>
+                                    <p className="text-[11px] font-semibold text-zinc-800 uppercase leading-[1.55] mt-1">
+                                        NB : en cas de saisie douanière pour des contrôles de non-conformité, aucun remboursement n'est envisagé.
+                                    </p>
+                                </div>
+                            </div>
                         </td>
                     </tr>
                 </tbody>
             </table>
+
+            {/* Pied de page : collé en bas de la feuille */}
+            <div className="receipt-footer mt-auto pt-6">
+                <div className="flex items-center justify-between pt-2 border-t-2 border-black text-[10.5px] font-medium text-zinc-800">
+                    <span>{agencyName}{agencyPhone ? `  ·  ${agencyPhone}` : ''}</span>
+                    <span className="flex items-center gap-1.5">
+                        Facture N° {invoiceNumber}  ·  Propulsé par
+                        <img src={AppLogo} alt="Tour Shop" className="h-4 w-auto object-contain" />
+                    </span>
+                </div>
+            </div>
         </div>
     );
 });
