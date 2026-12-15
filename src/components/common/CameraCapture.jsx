@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
  * l'attribut capture="environment" d'un <input type="file"> n'est respecté que
  * sur mobile, un navigateur de bureau ouvre toujours l'explorateur de fichiers.
  */
-const CameraCapture = ({ open, onClose, onCapture }) => {
+const CameraCapture = ({ open, onClose, onCapture, title = "Photo du colis", fileName = "photo-colis" }) => {
     const videoRef = useRef(null);
     const streamRef = useRef(null);
     const [erreur, setErreur] = useState('');
@@ -47,7 +47,7 @@ const CameraCapture = ({ open, onClose, onCapture }) => {
         canvas.getContext('2d').drawImage(video, 0, 0);
         canvas.toBlob((blob) => {
             if (!blob) return;
-            onCapture(new File([blob], `photo-colis-${Date.now()}.jpg`, { type: 'image/jpeg' }));
+            onCapture(new File([blob], `${fileName}-${Date.now()}.jpg`, { type: 'image/jpeg' }));
             onClose();
         }, 'image/jpeg', 0.85);
     };
@@ -58,7 +58,7 @@ const CameraCapture = ({ open, onClose, onCapture }) => {
         <div className="fixed inset-0 z-[1000] bg-slate-950/90 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Prendre une photo">
             <div className="w-full max-w-2xl bg-slate-900 rounded-2xl overflow-hidden shadow-2xl">
                 <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-                    <p className="text-sm font-semibold text-white">Photo du colis</p>
+                    <p className="text-sm font-semibold text-white">{title}</p>
                     <button type="button" onClick={onClose} aria-label="Fermer" className="w-8 h-8 rounded-full hover:bg-white/10 text-white/80 flex items-center justify-center">
                         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

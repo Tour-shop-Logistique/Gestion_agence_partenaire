@@ -18,7 +18,11 @@ const TYPE_LABELS = {
 
 // Mise en page impression : l'en-tête (thead) et le pied (tfoot) du tableau
 // principal sont répétés par le navigateur sur chaque page imprimée.
+// :where() garde la spécificité d'un simple "p" : neutralise la règle globale
+// "p { text-body text-gray-700 }" (index.css) sans écraser les classes Tailwind.
+// Conçu pour l'impression noir et blanc : texte noir, aucun aplat foncé.
 const PRINT_CSS = `
+:where(.receipt-a4) p { font-size: inherit; color: inherit; line-height: inherit; margin: 0; }
 .receipt-a4, .receipt-a4 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .receipt-a4 .no-break { break-inside: avoid; page-break-inside: avoid; }
 @media print {
@@ -58,25 +62,24 @@ const groupArticles = (articles) => {
     return [...map.values()];
 };
 
-const Label = ({ children }) => (
-    <p className="text-[8px] font-semibold uppercase tracking-[0.12em] text-slate-400 leading-none mb-1">{children}</p>
+// Palette imprimable en noir et blanc : texte quasi noir, secondaire gris
+// moyen (jamais plus clair que zinc-500), fonds très clairs uniquement.
+const Label = ({ children, className = '' }) => (
+    <p className={`text-[7.5px] font-semibold uppercase tracking-[0.16em] text-zinc-500 leading-none ${className}`}>{children}</p>
 );
 
-const ContactBlock = ({ title, contact, accent }) => (
-    <div className="no-break flex-1 border border-slate-200 rounded-md px-3 py-2">
-        <div className="flex items-center gap-1.5 mb-1.5">
-            <span className={`w-1 h-3 rounded-sm ${accent}`} />
-            <span className="text-[8px] font-semibold uppercase tracking-[0.12em] text-slate-500">{title}</span>
-        </div>
-        <p className="text-[11.5px] font-bold text-slate-900 leading-tight uppercase">{contact.nom || '—'}</p>
-        <div className="text-[10px] text-slate-600 leading-snug mt-0.5">
+const ContactBlock = ({ title, contact }) => (
+    <div className="no-break flex-1 min-w-0">
+        <Label className="mb-2">{title}</Label>
+        <p className="text-[11.5px] font-bold text-zinc-900 leading-tight">{contact.nom || '—'}</p>
+        <div className="text-[9.5px] text-zinc-700 leading-[1.6] mt-1">
             {contact.telephone && <p>{contact.telephone}</p>}
-            {contact.email && <p>{contact.email}</p>}
+            {contact.email && <p className="break-all">{contact.email}</p>}
             {(contact.adresse || contact.quartier) && (
                 <p>{[contact.adresse, contact.quartier].filter(Boolean).join(', ')}</p>
             )}
             {(contact.ville || contact.codePostal || contact.pays) && (
-                <p className="font-semibold text-slate-700">
+                <p className="font-semibold text-zinc-900">
                     {[[contact.codePostal, contact.ville].filter(Boolean).join(' '), contact.pays].filter(Boolean).join(', ')}
                 </p>
             )}
@@ -139,46 +142,42 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
         categorie: c.category?.nom,
         articles: groupArticles(c.articles),
         poids: parseFloat(c.poids) || 0,
-        dims: (c.longueur || c.largeur || c.hauteur) ? `${fmt(c.longueur)}×${fmt(c.largeur)}×${fmt(c.hauteur)}` : '—',
+        dims: (Number(c.longueur) || Number(c.largeur) || Number(c.hauteur)) ? `${fmt(c.longueur)}×${fmt(c.largeur)}×${fmt(c.hauteur)}` : '—',
         montant: parseFloat(c.montant_colis_total) || 0,
     }));
-    const totalArticles = lignes.reduce((s, l) => s + l.articles.reduce((t, a) => t + a.quantite, 0), 0);
     const totalPoids = lignes.reduce((s, l) => s + l.poids, 0);
     const totalColisMontant = lignes.reduce((s, l) => s + l.montant, 0);
 
-    const th = 'px-2 py-1.5 text-[8px] font-semibold uppercase tracking-[0.1em]';
-    const td = 'px-2 py-1 align-top';
+    const th = 'px-3 py-2 text-[7.5px] font-semibold uppercase tracking-[0.14em] text-zinc-600';
+    const td = 'px-3 py-2.5 align-top text-zinc-900';
 
     return (
         <div
             ref={ref}
-            className="receipt-a4 bg-white text-slate-900 font-sans"
-            style={{ width: '210mm', minHeight: '297mm', padding: '12mm' }}
+            className="receipt-a4 bg-white text-zinc-900 font-sans text-[10px] leading-normal"
+            style={{ width: '210mm', minHeight: '297mm', padding: '14mm 15mm' }}
         >
             <style>{PRINT_CSS}</style>
             <table className="w-full border-collapse">
                 {/* En-tête répété sur chaque page */}
                 <thead>
                     <tr>
-                        <td className="p-0 pb-3">
-                            <div className="flex items-start justify-between gap-6 pb-3 border-b-2 border-slate-900">
-                                <div className="flex items-start gap-3 min-w-0">
+                        <td className="p-0 pb-7">
+                            <div className="flex items-center justify-between gap-8">
+                                <div className="flex items-center gap-3.5 min-w-0">
                                     <img src={logoSrc} alt="" className="h-12 w-12 object-contain shrink-0" />
                                     <div className="min-w-0">
-                                        <p className="text-[15px] font-bold uppercase tracking-tight leading-tight">{agencyName}</p>
-                                        <div className="text-[9.5px] text-slate-500 leading-snug mt-0.5">
+                                        <p className="text-[13px] font-bold text-zinc-900 leading-tight">{agencyName}</p>
+                                        <div className="text-[8.5px] text-zinc-600 leading-[1.6] mt-0.5">
                                             {agencyAddress && <p>{agencyAddress}</p>}
-                                            {(agencyPhone || agencyEmail) && <p>{[agencyPhone && `Tél. ${agencyPhone}`, agencyEmail].filter(Boolean).join(' · ')}</p>}
+                                            {(agencyPhone || agencyEmail) && <p>{[agencyPhone, agencyEmail].filter(Boolean).join('   ·   ')}</p>}
                                         </div>
                                     </div>
                                 </div>
                                 <div className="text-right shrink-0">
-                                    <div className="flex items-center justify-end gap-2">
-                                        <img src={AppLogo} alt="Tour Shop" className="h-7 w-auto object-contain rounded" />
-                                        <p className="text-[20px] font-bold tracking-[0.18em] leading-none">FACTURE</p>
-                                    </div>
-                                    <p className="text-[10.5px] font-bold font-mono mt-1.5">N° {invoiceNumber}</p>
-                                    <p className="text-[9.5px] text-slate-500 leading-snug">{format(date, 'dd MMMM yyyy à HH:mm', { locale: fr })}</p>
+                                    <p className="text-[24px] font-light tracking-[0.06em] text-zinc-900 leading-none">Facture</p>
+                                    <p className="text-[10px] font-semibold font-mono text-zinc-900 mt-2">N° {invoiceNumber}</p>
+                                    <p className="text-[8.5px] text-zinc-600 mt-0.5">{format(date, 'dd MMMM yyyy · HH:mm', { locale: fr })}</p>
                                 </div>
                             </div>
                         </td>
@@ -188,19 +187,21 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                 {/* Pied répété sur chaque page */}
                 <tfoot>
                     <tr>
-                        <td className="p-0 pt-3">
-                            <div className="border-t border-slate-300 pt-2 text-[7.5px] leading-snug text-slate-500">
-                                <p className="text-[8.5px] font-bold text-slate-800 mb-1">
-                                    Important : en cas de saisie des colis par les autorités douanières d'un pays tiers, aucun remboursement n'est effectué.
+                        <td className="p-0 pt-6">
+                            <div className="border border-zinc-400 rounded-lg px-4 py-3 text-center">
+                                <p className="text-[8.5px] font-bold text-zinc-900 uppercase tracking-[0.04em] leading-[1.6]">
+                                    Je certifie et j'assume toutes les conséquences en cas d'avarie et de fausse déclaration sur la nature des colis
                                 </p>
-                                <p>
-                                    <span className="font-semibold text-slate-600">Conditions générales — </span>
-                                    Les marchandises sont transportées aux risques et périls de l'expéditeur sauf déclaration de valeur. Toute réclamation doit être faite à la réception du colis. Les délais de livraison sont donnés à titre indicatif et ne constituent pas un engagement ferme. En cas de perte ou d'avarie, notre responsabilité est strictement limitée à la valeur déclarée ou au barème en vigueur. La signature du bordereau de remise vaut acceptation pleine et entière de nos conditions générales de transport.
+                                <p className="text-[8px] font-semibold text-zinc-700 uppercase tracking-[0.04em] leading-[1.6] mt-1">
+                                    NB : en cas de saisie douanière pour des contrôles de non-conformité, aucun remboursement n'est envisagé
                                 </p>
-                                <div className="flex justify-between mt-1.5 text-[8px] text-slate-400">
-                                    <span>{agencyName}{agencyPhone ? ` · ${agencyPhone}` : ''}</span>
-                                    <span>Facture N° {invoiceNumber} · Tour Shop</span>
-                                </div>
+                            </div>
+                            <div className="flex items-center justify-between mt-3 text-[7.5px] text-zinc-500">
+                                <span>{agencyName}{agencyPhone ? `   ·   ${agencyPhone}` : ''}</span>
+                                <span className="flex items-center gap-1.5">
+                                    Facture N° {invoiceNumber}
+                                    <img src={AppLogo} alt="Tour Shop" className="h-3.5 w-auto object-contain" />
+                                </span>
                             </div>
                         </td>
                     </tr>
@@ -209,107 +210,97 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                 <tbody>
                     <tr>
                         <td className="p-0">
-                            {/* Bandeau d'informations */}
-                            <div className="no-break grid grid-cols-5 border border-slate-200 rounded-md divide-x divide-slate-200 mb-3">
+                            {/* Informations clés */}
+                            <div className="no-break grid grid-cols-5 gap-4 bg-zinc-100 rounded-lg px-5 py-3.5 mb-7">
                                 {[
                                     ['Référence', invoiceNumber, 'font-mono'],
                                     ['Code de suivi', expedition.code_suivi_expedition || '—', 'font-mono'],
-                                    ['Type', typeLabel, 'capitalize'],
+                                    ['Service', typeLabel, ''],
                                     ['Trajet', trajet, ''],
                                 ].map(([label, value, cls]) => (
-                                    <div key={label} className="px-2.5 py-1.5 min-w-0">
-                                        <Label>{label}</Label>
-                                        <p className={`text-[10px] font-semibold leading-tight break-words ${cls}`}>{value}</p>
+                                    <div key={label} className="min-w-0">
+                                        <Label className="mb-1.5">{label}</Label>
+                                        <p className={`text-[10px] font-semibold text-zinc-900 leading-snug break-words ${cls}`}>{value}</p>
                                     </div>
                                 ))}
-                                <div className={`px-2.5 py-1.5 ${isPaid ? 'bg-emerald-50' : 'bg-amber-50'}`}>
-                                    <Label>Paiement</Label>
-                                    <p className={`text-[10px] font-bold leading-tight uppercase ${isPaid ? 'text-emerald-700' : 'text-amber-700'}`}>
+                                <div className="min-w-0">
+                                    <Label className="mb-1.5">Paiement</Label>
+                                    <span className="inline-block border border-zinc-900 rounded-full px-2 py-0.5 text-[8.5px] font-bold uppercase tracking-wide text-zinc-900">
                                         {isPaid ? 'Payé' : 'À l\'arrivée'}
-                                    </p>
+                                    </span>
                                     {isPaid && expedition.mode_paiement && (
-                                        <p className="text-[8.5px] text-emerald-700 leading-tight mt-0.5">{expedition.mode_paiement}</p>
+                                        <p className="text-[8px] text-zinc-600 mt-1 capitalize">{expedition.mode_paiement}</p>
                                     )}
                                 </div>
                             </div>
 
                             {/* Expéditeur / destinataire */}
-                            <div className="flex gap-3 mb-3">
-                                <ContactBlock title="Expéditeur · facturé à" contact={expediteur} accent="bg-slate-900" />
-                                <ContactBlock title="Destinataire" contact={destinataire} accent="bg-blue-600" />
+                            <div className="flex items-stretch gap-8 mb-8 px-1">
+                                <ContactBlock title="Expéditeur" contact={expediteur} />
+                                <div className="w-px bg-zinc-300 shrink-0" />
+                                <ContactBlock title="Destinataire" contact={destinataire} />
                             </div>
 
                             {/* Détail des colis */}
-                            <table className="w-full border-collapse text-[10px] mb-3">
+                            <Label className="mb-2.5 px-1">Détail des colis</Label>
+                            <table className="w-full border-collapse text-[9.5px] mb-6">
                                 <thead>
-                                    <tr className="bg-slate-900 text-white text-left">
-                                        <th className={`${th} w-[7%]`}>N°</th>
-                                        <th className={`${th} w-[24%]`}>Colis</th>
+                                    <tr className="text-left bg-zinc-100">
+                                        <th className={`${th} w-[34%] rounded-l-md`}>Colis</th>
                                         <th className={th}>Contenu</th>
-                                        <th className={`${th} w-[7%] text-center`}>Qté</th>
-                                        <th className={`${th} w-[9%] text-right`}>Poids kg</th>
-                                        <th className={`${th} w-[12%] text-center`}>Dim. cm</th>
-                                        <th className={`${th} w-[13%] text-right`}>Montant {devise}</th>
+                                        <th className={`${th} w-[10%] text-right`}>Poids</th>
+                                        <th className={`${th} w-[14%] text-center`}>Dimensions</th>
+                                        <th className={`${th} w-[16%] text-right rounded-r-md`}>Montant</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {lignes.map((l, i) => (
-                                        <tr key={l.code} className={`no-break border-b border-slate-200 ${i % 2 ? 'bg-slate-50' : ''}`}>
-                                            <td className={`${td} text-slate-400 font-semibold`}>{i + 1}</td>
+                                    {lignes.map((l) => (
+                                        <tr key={l.code} className="no-break border-b border-zinc-200">
                                             <td className={td}>
-                                                <p className="font-mono font-bold text-[9.5px] leading-tight">{l.code}</p>
-                                                {l.designation && <p className="text-slate-600 leading-tight">{l.designation}</p>}
-                                                {l.categorie && <p className="text-[8.5px] text-blue-700 uppercase leading-tight">{l.categorie}</p>}
+                                                <p className="font-semibold leading-snug">{l.designation || '—'}</p>
+                                                <p className="font-mono text-[8.5px] text-zinc-600 mt-0.5">
+                                                    {l.code}{l.categorie ? `  ·  ${l.categorie}` : ''}
+                                                </p>
                                             </td>
-                                            <td className={`${td} leading-snug`}>
+                                            <td className={`${td} text-zinc-700 leading-[1.6]`}>
                                                 {l.articles.length > 0
-                                                    ? l.articles.map((a, j) => (
-                                                        <span key={j} className="inline-block mr-2">
-                                                            <span className="font-bold tabular-nums">{a.quantite}</span>
-                                                            <span className="text-slate-400"> × </span>
-                                                            {a.nom}
-                                                        </span>
-                                                    ))
-                                                    : <span className="text-slate-400">—</span>}
+                                                    ? l.articles.map((a) => (a.quantite > 1 ? `${a.nom} (×${a.quantite})` : a.nom)).join(', ')
+                                                    : '—'}
                                             </td>
-                                            <td className={`${td} text-center font-semibold tabular-nums`}>
-                                                {l.articles.reduce((t, a) => t + a.quantite, 0) || '—'}
-                                            </td>
-                                            <td className={`${td} text-right tabular-nums`}>{fmt(l.poids)}</td>
-                                            <td className={`${td} text-center text-[9px] text-slate-500 tabular-nums`}>{l.dims}</td>
-                                            <td className={`${td} text-right font-semibold tabular-nums`}>{fmt(l.montant)}</td>
+                                            <td className={`${td} text-right tabular-nums whitespace-nowrap`}>{fmt(l.poids)} kg</td>
+                                            <td className={`${td} text-center tabular-nums text-zinc-700 whitespace-nowrap`}>{l.dims === '—' ? '—' : `${l.dims} cm`}</td>
+                                            <td className={`${td} text-right font-semibold tabular-nums whitespace-nowrap`}>{fmt(l.montant)} {devise}</td>
                                         </tr>
                                     ))}
                                 </tbody>
                                 <tfoot>
-                                    <tr className="no-break border-t-2 border-slate-900 bg-slate-100 font-bold">
-                                        <td className={td} colSpan={3}>{lignes.length} colis</td>
-                                        <td className={`${td} text-center tabular-nums`}>{totalArticles || '—'}</td>
-                                        <td className={`${td} text-right tabular-nums`}>{fmt(totalPoids)}</td>
+                                    <tr className="no-break">
+                                        <td className={`${td} text-zinc-600`} colSpan={2}>{lignes.length} colis</td>
+                                        <td className={`${td} text-right font-semibold tabular-nums whitespace-nowrap`}>{fmt(totalPoids)} kg</td>
                                         <td className={td} />
-                                        <td className={`${td} text-right tabular-nums`}>{fmt(totalColisMontant)}</td>
+                                        <td className={`${td} text-right font-semibold tabular-nums whitespace-nowrap`}>{fmt(totalColisMontant)} {devise}</td>
                                     </tr>
                                 </tfoot>
                             </table>
 
                             {/* Récapitulatif */}
                             <div className="no-break flex justify-end">
-                                <div className="w-[48%] border border-slate-200 rounded-md overflow-hidden">
-                                    <div className="px-3 py-2 space-y-1">
+                                <div className="w-[46%]">
+                                    <div className="space-y-1.5 px-4 pb-3">
                                         {frais.map(([label, montant]) => (
-                                            <div key={label} className="flex justify-between text-[10px] leading-tight">
-                                                <span className="text-slate-600">{label}</span>
-                                                <span className="font-semibold tabular-nums">{fmt(montant)} {devise}</span>
+                                            <div key={label} className="flex justify-between text-[9.5px] text-zinc-700">
+                                                <span>{label}</span>
+                                                <span className="font-medium text-zinc-900 tabular-nums">{fmt(montant)} {devise}</span>
                                             </div>
                                         ))}
                                     </div>
-                                    <div className="bg-slate-900 text-white px-3 py-2 flex items-center justify-between">
-                                        <span className="text-[9px] font-semibold uppercase tracking-[0.12em]">Total à payer</span>
+                                    <div className="bg-zinc-100 rounded-lg px-4 py-3.5 flex items-center justify-between">
+                                        <span className="text-[8.5px] font-semibold uppercase tracking-[0.16em] text-zinc-700">Total à payer</span>
                                         <div className="text-right">
-                                            <p className="text-[15px] font-bold tabular-nums leading-none">{fmt(totalAPayer)} {devise}</p>
+                                            <p className="text-[17px] font-bold text-zinc-900 tabular-nums leading-none">{fmt(totalAPayer)} {devise}</p>
                                             {isFrance && totalEnEuros !== null && (
-                                                <p className="text-[9.5px] text-slate-300 tabular-nums mt-1">
-                                                    ≈ {totalEnEuros.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR
+                                                <p className="text-[8.5px] text-zinc-700 tabular-nums mt-1.5">
+                                                    soit environ {totalEnEuros.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR
                                                 </p>
                                             )}
                                         </div>
