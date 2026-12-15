@@ -23,6 +23,7 @@ const TYPE_LABELS = {
 // Conçu pour l'impression noir et blanc : texte noir, aucun aplat foncé.
 const PRINT_CSS = `
 :where(.receipt-a4) p { font-size: inherit; color: inherit; line-height: inherit; margin: 0; }
+.receipt-a4 { font-family: Arial, Helvetica, sans-serif; text-rendering: geometricPrecision; }
 .receipt-a4, .receipt-a4 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .receipt-a4 .no-break { break-inside: avoid; page-break-inside: avoid; }
 @media print {
@@ -65,24 +66,24 @@ const groupArticles = (articles) => {
 // Impression noir et blanc : uniquement du noir franc (aplats avec texte blanc
 // pur) et du texte noir ou gris foncé sur blanc - aucun gris pâle.
 const Label = ({ children, className = '' }) => (
-    <p className={`text-[7.5px] font-bold uppercase tracking-[0.18em] text-zinc-600 leading-none ${className}`}>{children}</p>
+    <p className={`text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-600 leading-none ${className}`}>{children}</p>
 );
 
 const ContactBlock = ({ title, contact }) => (
     <div className="no-break flex-1 min-w-0 rounded-lg overflow-hidden border-[1.5px] border-black">
         <div className="bg-black px-4 py-1.5">
-            <p className="text-[8px] font-bold uppercase tracking-[0.2em] text-white">{title}</p>
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-white">{title}</p>
         </div>
         <div className="px-4 py-3">
-            <p className="text-[12.5px] font-extrabold text-black uppercase leading-tight">{contact.nom || '—'}</p>
-            <div className="text-[10px] text-zinc-800 leading-[1.6] mt-1.5">
-                {contact.telephone && <p><span className="font-bold text-black">Tél.</span> {contact.telephone}</p>}
+            <p className="text-[14.5px] font-bold text-black uppercase leading-tight">{contact.nom || '—'}</p>
+            <div className="text-[12px] text-zinc-800 leading-[1.6] mt-1.5">
+                {contact.telephone && <p><span className="font-semibold text-black">Tél.</span> {contact.telephone}</p>}
                 {contact.email && <p className="break-all">{contact.email}</p>}
                 {(contact.adresse || contact.quartier) && (
                     <p>{[contact.adresse, contact.quartier].filter(Boolean).join(', ')}</p>
                 )}
                 {(contact.ville || contact.codePostal || contact.pays) && (
-                    <p className="font-bold text-black mt-0.5">
+                    <p className="font-semibold text-black mt-0.5">
                         {[[contact.codePostal, contact.ville].filter(Boolean).join(' '), contact.pays].filter(Boolean).join(', ')}
                     </p>
                 )}
@@ -151,13 +152,13 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
     }));
     const totalPoids = lignes.reduce((s, l) => s + l.poids, 0);
 
-    const th = 'px-3 py-2.5 text-[8px] font-bold uppercase tracking-[0.16em] text-white';
+    const th = 'px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white';
     const td = 'px-3 py-3 align-top text-black';
 
     return (
         <div
             ref={ref}
-            className="receipt-a4 bg-white text-black font-sans text-[10px] leading-normal"
+            className="receipt-a4 bg-white text-black text-[12px] leading-normal"
             style={{ width: '210mm', minHeight: '297mm', padding: '12mm 14mm' }}
         >
             <style>{PRINT_CSS}</style>
@@ -171,20 +172,20 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                                 <div className="flex items-center gap-4 min-w-0">
                                     <img src={logoSrc} alt="" className="h-16 w-16 object-contain shrink-0" />
                                     <div className="min-w-0">
-                                        <p className="text-[17px] font-extrabold text-black uppercase tracking-tight leading-none">{agencyName}</p>
-                                        <div className="text-[9px] text-zinc-800 leading-[1.6] mt-1.5">
+                                        <p className="text-[18px] font-bold text-black uppercase leading-tight">{agencyName}</p>
+                                        <div className="text-[11.5px] text-zinc-800 leading-[1.6] mt-1.5">
                                             {agencyAddress && <p>{agencyAddress}</p>}
-                                            {agencyPhone && <p><span className="font-bold text-black">Tél.</span> {agencyPhone}</p>}
+                                            {agencyPhone && <p><span className="font-semibold text-black">Tél.</span> {agencyPhone}</p>}
                                             {agencyEmail && <p>{agencyEmail}</p>}
                                         </div>
                                     </div>
                                 </div>
                                 <div className="text-right shrink-0">
-                                    <p className="text-[34px] font-black tracking-[0.12em] text-black leading-none">FACTURE</p>
-                                    <span className="inline-block mt-2.5 bg-black text-white rounded-md px-3 py-1 text-[11px] font-bold font-mono tracking-wide">
+                                    <p className="text-[34px] font-extrabold tracking-[0.12em] text-black leading-none">FACTURE</p>
+                                    <span className="inline-block mt-2.5 bg-black text-white rounded-md px-3 py-1 text-[13px] font-semibold font-mono tracking-wide">
                                         N° {invoiceNumber}
                                     </span>
-                                    <p className="text-[9px] font-semibold text-zinc-800 mt-1.5">{format(date, "dd MMMM yyyy 'à' HH:mm", { locale: fr })}</p>
+                                    <p className="text-[11.5px] font-medium text-zinc-800 mt-1.5">{format(date, "dd MMMM yyyy 'à' HH:mm", { locale: fr })}</p>
                                 </div>
                             </div>
                         </td>
@@ -197,18 +198,18 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                         <td className="p-0 pt-6">
                             <div className="flex items-stretch rounded-lg overflow-hidden border-[1.5px] border-black">
                                 <div className="bg-black w-10 shrink-0 flex items-center justify-center">
-                                    <span className="text-white text-[18px] font-black leading-none">!</span>
+                                    <span className="text-white text-[18px] font-extrabold leading-none">!</span>
                                 </div>
                                 <div className="px-4 py-2.5">
-                                    <p className="text-[9px] font-extrabold text-black uppercase leading-[1.55]">
+                                    <p className="text-[11.5px] font-bold text-black uppercase leading-[1.55]">
                                         Je certifie et j'assume toutes les conséquences en cas d'avarie et de fausse déclaration sur la nature des colis.
                                     </p>
-                                    <p className="text-[8.5px] font-bold text-zinc-800 uppercase leading-[1.55] mt-1">
+                                    <p className="text-[11px] font-semibold text-zinc-800 uppercase leading-[1.55] mt-1">
                                         NB : en cas de saisie douanière pour des contrôles de non-conformité, aucun remboursement n'est envisagé.
                                     </p>
                                 </div>
                             </div>
-                            <div className="flex items-center justify-between mt-3 pt-2 border-t-2 border-black text-[8px] font-semibold text-zinc-800">
+                            <div className="flex items-center justify-between mt-3 pt-2 border-t-2 border-black text-[10.5px] font-medium text-zinc-800">
                                 <span>{agencyName}{agencyPhone ? `  ·  ${agencyPhone}` : ''}</span>
                                 <span className="flex items-center gap-1.5">
                                     Facture N° {invoiceNumber}  ·  Propulsé par
@@ -232,16 +233,16 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                                 ].map(([label, value, cls]) => (
                                     <div key={label} className="px-3 py-3 min-w-0">
                                         <Label className="mb-1.5">{label}</Label>
-                                        <p className={`text-[11px] font-extrabold text-black leading-snug break-words ${cls}`}>{value}</p>
+                                        <p className={`text-[13px] font-bold text-black leading-snug break-words ${cls}`}>{value}</p>
                                     </div>
                                 ))}
                                 <div className="px-3 py-3 min-w-0">
                                     <Label className="mb-1.5">Paiement</Label>
-                                    <span className={`inline-block rounded-md px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wider ${isPaid ? 'bg-black text-white' : 'border-2 border-black text-black'}`}>
+                                    <span className={`inline-block rounded-md px-2.5 py-1 text-[11.5px] font-bold uppercase tracking-wider ${isPaid ? 'bg-black text-white' : 'border-2 border-black text-black'}`}>
                                         {isPaid ? '✓ Payé' : 'À l\'arrivée'}
                                     </span>
                                     {isPaid && expedition.mode_paiement && (
-                                        <p className="text-[8.5px] font-semibold text-zinc-800 mt-1 capitalize">{expedition.mode_paiement}</p>
+                                        <p className="text-[11px] font-medium text-zinc-800 mt-1 capitalize">{expedition.mode_paiement}</p>
                                     )}
                                 </div>
                             </div>
@@ -254,10 +255,10 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
 
                             {/* Détail des colis */}
                             <div className="flex items-end justify-between mb-2">
-                                <p className="text-[12px] font-extrabold uppercase tracking-[0.12em] text-black">Détail des colis</p>
-                                <p className="text-[9px] font-bold text-zinc-800">{lignes.length} colis  ·  {fmt(totalPoids)} kg</p>
+                                <p className="text-[14px] font-bold uppercase tracking-[0.12em] text-black">Détail des colis</p>
+                                <p className="text-[11.5px] font-semibold text-zinc-800">{lignes.length} colis  ·  {fmt(totalPoids)} kg</p>
                             </div>
-                            <table className="w-full border-collapse text-[10px] mb-6">
+                            <table className="w-full border-collapse text-[12px] mb-6">
                                 <thead>
                                     <tr className="text-left bg-black">
                                         <th className={`${th} w-[5%] text-center`}>#</th>
@@ -272,21 +273,21 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                                     {lignes.map((l, i) => (
                                         <tr key={l.code} className="no-break border-b-[1.5px] border-zinc-400">
                                             <td className={`${td} text-center`}>
-                                                <span className="inline-flex w-5 h-5 rounded-full border-[1.5px] border-black items-center justify-center text-[9px] font-extrabold">{i + 1}</span>
+                                                <span className="inline-flex w-5 h-5 rounded-full border-[1.5px] border-black items-center justify-center text-[11.5px] font-bold">{i + 1}</span>
                                             </td>
                                             <td className={td}>
-                                                <p className="font-extrabold uppercase leading-snug">{l.designation || '—'}</p>
-                                                <p className="font-mono text-[9px] font-semibold text-zinc-800 mt-0.5">{l.code}</p>
-                                                {l.categorie && <p className="text-[8px] font-bold uppercase tracking-wider text-zinc-700 mt-0.5">{l.categorie}</p>}
+                                                <p className="font-bold uppercase leading-snug">{l.designation || '—'}</p>
+                                                <p className="font-mono text-[11.5px] font-medium text-zinc-800 mt-0.5">{l.code}</p>
+                                                {l.categorie && <p className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-700 mt-0.5">{l.categorie}</p>}
                                             </td>
                                             <td className={`${td} text-zinc-900 leading-[1.6]`}>
                                                 {l.articles.length > 0
                                                     ? l.articles.map((a) => (a.quantite > 1 ? `${a.nom} (×${a.quantite})` : a.nom)).join(', ')
                                                     : '—'}
                                             </td>
-                                            <td className={`${td} text-right font-bold tabular-nums whitespace-nowrap`}>{fmt(l.poids)} kg</td>
+                                            <td className={`${td} text-right font-semibold tabular-nums whitespace-nowrap`}>{fmt(l.poids)} kg</td>
                                             <td className={`${td} text-center tabular-nums whitespace-nowrap`}>{l.dims === '—' ? '—' : `${l.dims} cm`}</td>
-                                            <td className={`${td} text-right font-extrabold tabular-nums whitespace-nowrap`}>{fmt(l.montant)} {devise}</td>
+                                            <td className={`${td} text-right font-bold tabular-nums whitespace-nowrap`}>{fmt(l.montant)} {devise}</td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -297,18 +298,18 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                                 <div className="w-[48%] rounded-lg overflow-hidden border-[1.5px] border-black">
                                     <div className="px-4 py-3 space-y-2">
                                         {frais.map(([label, montant]) => (
-                                            <div key={label} className="flex justify-between text-[10px]">
-                                                <span className="font-semibold text-zinc-800">{label}</span>
-                                                <span className="font-bold text-black tabular-nums">{fmt(montant)} {devise}</span>
+                                            <div key={label} className="flex justify-between text-[12px]">
+                                                <span className="font-medium text-zinc-800">{label}</span>
+                                                <span className="font-semibold text-black tabular-nums">{fmt(montant)} {devise}</span>
                                             </div>
                                         ))}
                                     </div>
                                     <div className="bg-black px-4 py-3.5 flex items-center justify-between">
-                                        <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-white">Total à payer</span>
+                                        <span className="text-[11.5px] font-semibold uppercase tracking-[0.18em] text-white">Total à payer</span>
                                         <div className="text-right">
-                                            <p className="text-[20px] font-black text-white tabular-nums leading-none">{fmt(totalAPayer)} {devise}</p>
+                                            <p className="text-[22px] font-extrabold text-white tabular-nums leading-none">{fmt(totalAPayer)} {devise}</p>
                                             {isFrance && totalEnEuros !== null && (
-                                                <p className="text-[9px] font-semibold text-white tabular-nums mt-1.5">
+                                                <p className="text-[11.5px] font-medium text-white tabular-nums mt-1.5">
                                                     soit ≈ {totalEnEuros.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR
                                                 </p>
                                             )}
