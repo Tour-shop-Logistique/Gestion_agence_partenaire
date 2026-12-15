@@ -161,9 +161,27 @@ const ExpeditionsPremium = () => {
             date_debut: dateDebut,
             date_fin: dateFin,
             type: type,
-            mode: expeditionMode
+            mode: expeditionMode,
+            ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
         });
     }, [currentPage, dateDebut, dateFin, type, expeditionMode]);
+
+    // Recherche texte : debounce 350ms, reset page 1, recharge backend
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setCurrentPage(1);
+            loadExpeditions({
+                page: 1,
+                date_debut: dateDebut,
+                date_fin: dateFin,
+                type: type,
+                mode: expeditionMode,
+                ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
+            }, true);
+        }, 350);
+        return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchQuery]);
 
     useRealtimeRefetch(() => loadExpeditions({
         page: currentPage,
@@ -356,22 +374,8 @@ const ExpeditionsPremium = () => {
             result = result.filter(exp => selectedStatuses.includes(exp.statut_expedition));
         }
         
-        // 4. Search query
-        if (searchQuery) {
-            const lowerQuery = searchQuery.toLowerCase().trim();
-            result = result.filter(exp =>
-                expeditionMatchesSearch(exp, lowerQuery) ||
-                exp.pays_depart?.toLowerCase().includes(lowerQuery) ||
-                exp.pays_destination?.toLowerCase().includes(lowerQuery) ||
-                getCountryName(exp.code_pays_depart)?.toLowerCase().includes(lowerQuery) ||
-                getCountryName(exp.code_pays_destination)?.toLowerCase().includes(lowerQuery) ||
-                exp.ville_destination?.toLowerCase().includes(lowerQuery) ||
-                exp.type_expedition?.toLowerCase().includes(lowerQuery) ||
-                exp.numero_colis?.toLowerCase().includes(lowerQuery) ||
-                exp.statut_paiement_expedition?.toLowerCase().includes(lowerQuery) ||
-                exp.colis?.some(c => c.code_colis?.toLowerCase().includes(lowerQuery))
-            );
-        }
+        // 4. Search query : gérée côté backend, pas de filtre local
+        // (évite de masquer des résultats sur d'autres pages)
         
         // 5. Sort
         if (sortConfig.key) {

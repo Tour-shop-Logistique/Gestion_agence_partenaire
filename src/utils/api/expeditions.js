@@ -94,6 +94,7 @@ export const expeditionsApi = {
             if (params.status) queryParams.append('status', params.status);
             if (params.type_expedition) queryParams.append('type_expedition', params.type_expedition);
             if (params.per_page) queryParams.append('per_page', params.per_page);
+            if (params.search) queryParams.append('search', params.search);
 
             const queryString = queryParams.toString();
             const url = `${API_ENDPOINTS.EXPEDITIONS.LIST}${queryString ? `?${queryString}` : ''}`;
