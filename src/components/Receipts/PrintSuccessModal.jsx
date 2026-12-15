@@ -16,6 +16,10 @@ import {
 // fois le départ confirmé par le backoffice, voir
 // BackofficeExpeditionController::confirmExpeditionDepart() côté serveur.
 // Ce modal reste utile pour l'impression/réimpression manuelle par l'agent.
+// A4 paysage (297×210 mm) : 3 étiquettes de 88 mm côte à côte par feuille.
+const LABELS_PER_A4 = 3;
+const LABELS_A4_PAGE_STYLE = `@page { size: A4 landscape; margin: 0; } html, body { margin: 0; background: #fff; }`;
+
 const PrintSuccessModal = ({ expedition, agency, onClose }) => {
     const componentRefA4 = useRef(null);
     const labelsRef = useRef(null);
@@ -37,6 +41,7 @@ const PrintSuccessModal = ({ expedition, agency, onClose }) => {
     const handlePrintAllLabels = useReactToPrint({
         contentRef: labelFormat === 'thermal' ? labelsRef : labelsA4Ref,
         documentTitle: `Etiquettes_Expedition_${expedition.id}`,
+        pageStyle: labelFormat === 'a4' ? LABELS_A4_PAGE_STYLE : undefined,
     });
 
     // Internal component for printing thermal labels
@@ -46,6 +51,7 @@ const PrintSuccessModal = ({ expedition, agency, onClose }) => {
         const print = useReactToPrint({
             contentRef: labelFormat === 'thermal' ? ref : refA4,
             documentTitle: `Etiquette_${colis.code_colis}`,
+            pageStyle: labelFormat === 'a4' ? LABELS_A4_PAGE_STYLE : undefined,
         });
 
         return (
@@ -216,7 +222,7 @@ const PrintSuccessModal = ({ expedition, agency, onClose }) => {
                                             : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200'
                                     }`}
                                 >
-                                    A4 (2 par page)
+                                    A4 paysage (3 par page)
                                 </button>
                             </div>
                         </div>
@@ -296,11 +302,11 @@ const PrintSuccessModal = ({ expedition, agency, onClose }) => {
                     </div>
                 </div>
 
-                {/* Hidden batch print for A4 labels (2 per page) */}
+                {/* Hidden batch print for A4 labels (3 per page, paysage) */}
                 <div className="hidden">
                     <div ref={labelsA4Ref}>
                         {expedition.colis?.reduce((pages, colis, index) => {
-                            const pageIndex = Math.floor(index / 2);
+                            const pageIndex = Math.floor(index / LABELS_PER_A4);
                             if (!pages[pageIndex]) {
                                 pages[pageIndex] = [];
                             }
@@ -310,13 +316,15 @@ const PrintSuccessModal = ({ expedition, agency, onClose }) => {
                             <div 
                                 key={pageIdx} 
                                 style={{ 
-                                    pageBreakAfter: pageIdx < Math.ceil((expedition.colis?.length || 0) / 2) - 1 ? 'always' : 'auto',
-                                    width: '210mm',
-                                    height: '297mm',
-                                    padding: '10mm',
+                                    pageBreakAfter: pageIdx < Math.ceil((expedition.colis?.length || 0) / LABELS_PER_A4) - 1 ? 'always' : 'auto',
+                                    width: '297mm',
+                                    height: '210mm',
+                                    padding: '6mm 8mm',
+                                    boxSizing: 'border-box',
+                                    overflow: 'hidden',
                                     display: 'flex',
                                     flexDirection: 'row',
-                                    gap: '10mm',
+                                    gap: '6mm',
                                     alignItems: 'flex-start',
                                     justifyContent: 'center'
                                 }}
@@ -326,7 +334,7 @@ const PrintSuccessModal = ({ expedition, agency, onClose }) => {
                                         key={idx}
                                         style={{
                                             flex: '0 0 auto',
-                                            width: '90mm'
+                                            width: '88mm'
                                         }}
                                     >
                                         <ReceiptThermal expedition={expedition} colis={c} agency={agency} />
