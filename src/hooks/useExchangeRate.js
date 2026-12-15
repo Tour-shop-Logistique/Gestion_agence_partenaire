@@ -16,7 +16,13 @@ const fetchRate = (from, to) => {
 
   const promise = apiService.get(`/exchange-rate?from=${from}&to=${to}`)
     .then((res) => res?.rate ?? null)
-    .catch(() => null);
+    .catch(() => null)
+    .then((rate) => {
+      // Un échec (réseau, redéploiement...) ne doit pas rester en cache toute
+      // la session : sinon la conversion EUR disparaît jusqu'au rechargement.
+      if (rate == null) rateCache.delete(key);
+      return rate;
+    });
 
   const entry = { promise };
   rateCache.set(key, entry);
