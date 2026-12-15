@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import CameraCapture from "../components/common/CameraCapture";
 import { useNavigate } from "react-router-dom";
 
 import { useExpedition } from "../hooks/useExpedition";
@@ -45,7 +46,10 @@ const TYPE_EXPEDITION_OPTIONS = [
 
 // Un colis est valide pour la simulation/soumission s'il a un poids,
 // une désignation et au moins un article
-const isColisComplete = (c) => Boolean(c.poids && c.designation && c.articles && c.articles.length > 0);
+// Téléphone/tablette (doigt comme pointeur principal) : l'input capture y ouvre l'appareil photo natif
+const estEcranTactile = () => window.matchMedia?.('(pointer: coarse)').matches;
+
+const isColisComplete =(c) => Boolean(c.poids && c.designation && c.articles && c.articles.length > 0);
 
 // Les entrées Zone.pays sont au format "Nom(CODE)" (ex: "France(FR)") - on
 // n'affiche ce format qu'à l'écran (dropdown), jamais en base : pays_destination
@@ -183,6 +187,9 @@ const CreateExpeditionV2 = () => {
     const [paymentReference, setPaymentReference] = useState("");
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+    // Index du colis pour lequel la webcam est ouverte (ordinateur), null sinon
+    const [cameraColisIndex, setCameraColisIndex] = useState(null);
+    const fermerCamera = useCallback(() => setCameraColisIndex(null), []);
     const [selectedRouteId, setSelectedRouteId] = useState("");
     const [selectedRoute, setSelectedRoute] = useState(null);
     // Pays choisi en amont pour DHD (couvre desormais tous les pays hors
@@ -1321,6 +1328,11 @@ const CreateExpeditionV2 = () => {
 
     return (
         <>
+            <CameraCapture
+                open={cameraColisIndex !== null}
+                onClose={fermerCamera}
+                onCapture={(file) => handleColisPhoto(cameraColisIndex, file)}
+            />
             {/* Bandeau tarif mobile — affiché en bas quand simulationResult existe à l'étape 2 */}
             {step === 2 && simulationResult && (
                 <div className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 text-white px-4 py-3 flex items-center justify-between shadow-lg ${colisDirty ? 'bg-amber-600' : 'bg-emerald-600'}`}>
@@ -1963,8 +1975,16 @@ const CreateExpeditionV2 = () => {
                                                     <div className="space-y-1.5">
                                                         <label className="block text-xs font-semibold text-slate-600">Photo du colis</label>
                                                         <div className="flex flex-col sm:flex-row gap-2">
-                                                        {/* capture="environment" ouvre directement la caméra arrière sur mobile (ignoré sur desktop) */}
-                                                        <label className="flex items-center justify-center gap-2 cursor-pointer p-3 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-colors sm:w-auto shrink-0">
+                                                        {/* Mobile : capture="environment" ouvre l'appareil photo natif. Ordinateur : capture
+                                                            est ignoré par le navigateur, on ouvre la webcam dans une fenêtre (CameraCapture). */}
+                                                        <label
+                                                            onClick={(e) => {
+                                                                if (!estEcranTactile() && navigator.mediaDevices?.getUserMedia) {
+                                                                    e.preventDefault();
+                                                                    setCameraColisIndex(index);
+                                                                }
+                                                            }}
+                                                            className="flex items-center justify-center gap-2 cursor-pointer p-3 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-colors sm:w-auto shrink-0">
                                                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
