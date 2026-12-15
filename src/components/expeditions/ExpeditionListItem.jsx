@@ -117,10 +117,7 @@ const ExpeditionListItem = ({
                 </button>
             </div>
 
-            {/* Sous-lignes colis : uniquement utiles quand il y a plusieurs
-                colis à distinguer - avec un seul colis, le statut de
-                l'expédition suffit déjà et répéter la ligne n'ajoute rien. */}
-            {colisList.length > 1 && (
+            {colisList.length > 0 && (
                 <div className="bg-slate-50/60 border-t border-slate-100">
                     {colisList.map((item) => {
                         const receptionStatus = getColisReceptionStatus(item);
