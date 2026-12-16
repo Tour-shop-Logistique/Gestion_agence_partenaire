@@ -991,30 +991,48 @@ const CreateExpeditionV2 = () => {
         });
     };
 
-    // Fonction pour obtenir les produits filtrés par catégorie ET type d'expédition
+    // Fonction pour obtenir les produits filtrés par catégorie ET type d'expédition.
+    // Un produit apparaît s'il appartient à la catégorie sélectionnée OU s'il a
+    // le flag d'éligibilité correspondant au type (ex: eligible_dhd_aerien=true
+    // sur un produit de catégorie CA l'inclut dans une expédition DHD Aérien).
     const getFilteredProducts = (categoryId) => {
         if (!products || products.length === 0) {
             return [];
         }
-        
-        // Pour le type CA, filtrer uniquement les produits de la catégorie "Colis Accompagnés"
+
+        // CA : uniquement les produits de la catégorie Colis Accompagnés
         if (formData.type_expedition === 'GROUPAGE_CA') {
             return products.filter(estProduitColisAccompagnes);
         }
 
-        // Pour SIMPLE (LD) et INTERVILLE, il n'y a pas de sélecteur de
-        // catégorie dans le formulaire : on force l'affichage de tous les
-        // articles pour ne jamais avoir une liste vide (un filtrage par
-        // category_id serait toujours vide car categoryId reste "")
-        if (formData.type_expedition === 'SIMPLE' || formData.type_expedition === 'INTERVILLE') {
+        // INTERVILLE : pas de sélecteur de catégorie, tous les produits
+        if (formData.type_expedition === 'INTERVILLE') {
             return products;
         }
 
-        // Pour les types DHD (Aérien/Maritime), filtrer par la catégorie sélectionnée
-        if (!categoryId) {
-            return [];
+        // LD (SIMPLE) : produits éligibles LD
+        if (formData.type_expedition === 'SIMPLE') {
+            return products.filter(p => p.eligible_ld);
         }
 
+        // AFRIQUE : produits éligibles Afrique
+        if (formData.type_expedition === 'GROUPAGE_AFRIQUE') {
+            return products.filter(p => p.eligible_afrique || p.category_id === categoryId);
+        }
+
+        // DHD Aérien : catégorie sélectionnée OU eligible_dhd_aerien
+        if (formData.type_expedition === 'GROUPAGE_DHD_AERIEN') {
+            if (!categoryId) return products.filter(p => p.eligible_dhd_aerien);
+            return products.filter(p => p.category_id === categoryId || p.eligible_dhd_aerien);
+        }
+
+        // DHD Maritime : catégorie sélectionnée OU eligible_dhd_maritime
+        if (formData.type_expedition === 'GROUPAGE_DHD_MARITIME') {
+            if (!categoryId) return products.filter(p => p.eligible_dhd_maritime);
+            return products.filter(p => p.category_id === categoryId || p.eligible_dhd_maritime);
+        }
+
+        if (!categoryId) return [];
         return products.filter(p => p.category_id === categoryId);
     };
 
