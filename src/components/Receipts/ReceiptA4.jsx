@@ -27,8 +27,8 @@ const PRINT_CSS = `
 .receipt-a4, .receipt-a4 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .receipt-a4 .no-break { break-inside: avoid; page-break-inside: avoid; }
 @media print {
-  .receipt-a4 { width: auto !important; min-height: 0 !important; padding: 0 !important; }
-  .receipt-a4 .receipt-footer { position: fixed; left: 0; right: 0; bottom: 0; padding-top: 0; background: #fff; }
+  .receipt-a4 { width: auto !important; min-height: 0 !important; padding: 0 14mm !important; }
+  .receipt-a4 .receipt-footer { position: fixed; left: 14mm; right: 14mm; bottom: 0; padding-top: 0; background: #fff; }
 }
 .receipt-a4 .receipt-footer-spacer { display: none; }
 @media print { .receipt-a4 .receipt-footer-spacer { display: table-footer-group; } }
@@ -167,7 +167,7 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
             <style>{PRINT_CSS}</style>
             <table className="w-full border-collapse">
                 {/* Réserve la place du pied de page fixe sur chaque page imprimée */}
-                <tfoot className="receipt-footer-spacer"><tr><td className="p-0"><div className="h-12" /></td></tr></tfoot>
+                <tfoot className="receipt-footer-spacer"><tr><td className="p-0"><div className="h-20" /></td></tr></tfoot>
                 <tbody>
                     <tr>
                         <td className="p-0">
@@ -312,6 +312,9 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
 
             {/* Pied de page : collé en bas de la feuille */}
             <div className="receipt-footer mt-auto pt-6">
+                <p className="text-center text-[11.5px] font-semibold text-black pb-2">
+                    Les codes de retrait dans nos agences sont disponibles sur l'application : <span className="font-bold underline">client.tourshop-express.com</span>
+                </p>
                 <div className="flex items-center justify-between pt-2 border-t-2 border-black text-[10.5px] font-medium text-zinc-800">
                     <span>{agencyName}{agencyPhone ? `  ·  ${agencyPhone}` : ''}</span>
                     <span className="flex items-center gap-1.5">
