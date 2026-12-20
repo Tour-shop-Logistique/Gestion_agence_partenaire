@@ -763,11 +763,23 @@ const CreateExpeditionV2 = () => {
             return categories;
         }
         
-        // Filtrer les catégories pour ne garder que celles qui ont un tarif pour ce type/ligne
-        const result = categories.filter(cat => uniqueCategoryIds.includes(cat.id));
+        // Catégories issues des tarifs
+        const fromTarifs = categories.filter(cat => uniqueCategoryIds.includes(cat.id));
 
-        return result;
-    }, [categories, existingGroupageTarifs, baseGroupageTarifs, formData.type_expedition, selectedRoute]);
+        // Catégories qui ont au moins un produit éligible au type DHD (ex: Colis Accompagné
+        // avec eligible_dhd_aerien=true), même sans tarif dédié sur cette ligne
+        const eligibleFlag = currentType === 'groupage_dhd_aerien' ? 'eligible_dhd_aerien' : 'eligible_dhd_maritime';
+        const catIdsFromProducts = new Set(
+            (products || []).filter(p => p[eligibleFlag]).map(p => p.category_id).filter(Boolean)
+        );
+        const fromProducts = categories.filter(cat => catIdsFromProducts.has(cat.id));
+
+        // Union sans doublon
+        const merged = [...fromTarifs];
+        fromProducts.forEach(cat => { if (!merged.find(c => c.id === cat.id)) merged.push(cat); });
+
+        return merged;
+    }, [categories, products, existingGroupageTarifs, baseGroupageTarifs, formData.type_expedition, selectedRoute]);
 
     // Sélection automatique des infos depuis un trajet configuré
     const handleRouteSelect = (routeId) => {
@@ -846,7 +858,10 @@ const CreateExpeditionV2 = () => {
             ? '0'
             : value;
         const newColis = [...formData.colis];
-        newColis[index] = { ...newColis[index], [field]: valeurFinale };
+        const updated = { ...newColis[index], [field]: valeurFinale };
+        // Changer de catégorie invalide la sélection des articles
+        if (field === 'category_id') updated.articles = [];
+        newColis[index] = updated;
         setFormData(prev => ({ ...prev, colis: newColis }));
     };
 
@@ -1020,16 +1035,17 @@ const CreateExpeditionV2 = () => {
             return products.filter(p => p.eligible_afrique || p.category_id === categoryId);
         }
 
-        // DHD Aérien : catégorie sélectionnée OU eligible_dhd_aerien
+        // DHD Aérien : produits DANS la catégorie choisie ET éligibles DHD aérien
+        // (le flag eligible_dhd_aerien filtre parmi la catégorie, pas en cross-catégorie)
         if (formData.type_expedition === 'GROUPAGE_DHD_AERIEN') {
-            if (!categoryId) return products.filter(p => p.eligible_dhd_aerien);
-            return products.filter(p => p.category_id === categoryId || p.eligible_dhd_aerien);
+            if (!categoryId) return [];
+            return products.filter(p => p.category_id === categoryId && p.eligible_dhd_aerien);
         }
 
-        // DHD Maritime : catégorie sélectionnée OU eligible_dhd_maritime
+        // DHD Maritime : produits DANS la catégorie choisie ET éligibles DHD maritime
         if (formData.type_expedition === 'GROUPAGE_DHD_MARITIME') {
-            if (!categoryId) return products.filter(p => p.eligible_dhd_maritime);
-            return products.filter(p => p.category_id === categoryId || p.eligible_dhd_maritime);
+            if (!categoryId) return [];
+            return products.filter(p => p.category_id === categoryId && p.eligible_dhd_maritime);
         }
 
         if (!categoryId) return [];
