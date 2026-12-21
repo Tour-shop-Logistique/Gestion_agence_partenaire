@@ -195,6 +195,7 @@ const CreateExpeditionV2 = () => {
     // Pays choisi en amont pour DHD (couvre desormais tous les pays hors
     // Afrique) - filtre ensuite les trajets proposes a ceux de ce pays.
     const [selectedDhdCountryCode, setSelectedDhdCountryCode] = useState("");
+    const [selectedCaCountryCode, setSelectedCaCountryCode] = useState("");
     // Snapshot des colis au moment de la dernière simulation, pour détecter
     // si le tarif affiché est devenu obsolète suite à une modification
     const lastSimulatedColisRef = useRef(null);
@@ -357,6 +358,7 @@ const CreateExpeditionV2 = () => {
         setSelectedRoute(null);
         setSelectedRouteId(""); // Réinitialiser aussi l'ID pour le select
         setSelectedDhdCountryCode(""); // Réinitialiser le pays DHD choisi
+        setSelectedCaCountryCode("");
         cleanSimulation();
 
         // Vide aussi les colis déjà saisis : poids/dimensions/catégorie/
@@ -486,12 +488,17 @@ const CreateExpeditionV2 = () => {
             ...backofficeTarifs.filter(t => t.type_expedition === currentType),
         ];
 
-        // DHD couvre desormais plusieurs pays (hors Afrique) : une fois un
-        // pays choisi en amont (selectedDhdCountryCode), ne proposer que les
-        // lignes de ce pays precis.
+        // DHD : filtrer par pays choisi en amont
         if (currentType.includes('dhd') && selectedDhdCountryCode) {
             tarifsByType = tarifsByType.filter(
                 t => (t.code_pays || '').toUpperCase() === selectedDhdCountryCode.toUpperCase()
+            );
+        }
+
+        // CA : filtrer par pays choisi en amont
+        if (currentType === 'groupage_ca' && selectedCaCountryCode) {
+            tarifsByType = tarifsByType.filter(
+                t => (t.code_pays || '').toUpperCase() === selectedCaCountryCode.toUpperCase()
             );
         }
 
@@ -540,7 +547,7 @@ const CreateExpeditionV2 = () => {
         
         
         return uniqueRoutes;
-    }, [existingGroupageTarifs, baseGroupageTarifs, formData.type_expedition, selectedDhdCountryCode]);
+    }, [existingGroupageTarifs, baseGroupageTarifs, formData.type_expedition, selectedDhdCountryCode, selectedCaCountryCode]);
 
     // Options formatées (id + label en majuscules) pour le SearchableDropdown
     // de sélection de trajet (DHD Aérien/Maritime, Groupage Afrique).
@@ -1543,25 +1550,49 @@ const CreateExpeditionV2 = () => {
                                         </div>
                                     )}
 
-                                    {/* Trajet — CA : liste directe des trajets configurés (pas de filtre pays en amont) */}
+                                    {/* Trajet — CA : pays puis trajet (même pattern que DHD) */}
                                     {formData.type_expedition === 'GROUPAGE_CA' && (
-                                        <div className="space-y-1.5">
-                                            <label htmlFor="ca-route-select" className="block text-xs font-semibold text-slate-600">
-                                                Trajet disponible <span className="text-amber-600">*</span>
-                                            </label>
-                                            <SearchableDropdown
-                                                id="ca-route-select"
-                                                options={availableRouteOptions}
-                                                onSelect={(option) => handleRouteSelect(option.id)}
-                                                placeholder={selectedRouteId
-                                                    ? availableRouteOptions.find(r => r.id === selectedRouteId)?.label || "Rechercher un trajet..."
-                                                    : "Rechercher un trajet..."}
-                                                className="w-full"
-                                                buttonClassName="h-11 text-sm font-medium"
-                                            />
-                                            {availableRoutes.length === 0 && (
-                                                <p className="text-xs text-amber-600">⚠️ Aucun trajet CA configuré pour cette agence</p>
-                                            )}
+                                        <div className="space-y-3">
+                                            <div className="space-y-1.5">
+                                                <label htmlFor="ca-country-select" className="block text-xs font-semibold text-slate-600">
+                                                    Pays de destination <span className="text-amber-600">*</span>
+                                                </label>
+                                                <SearchableDropdown
+                                                    id="ca-country-select"
+                                                    options={caAvailableCountries}
+                                                    onSelect={(country) => {
+                                                        setSelectedCaCountryCode(country.code || country.id);
+                                                        setSelectedRouteId("");
+                                                        setSelectedRoute(null);
+                                                    }}
+                                                    placeholder={selectedCaCountryCode
+                                                        ? caAvailableCountries.find(c => c.code === selectedCaCountryCode)?.label || "Rechercher un pays..."
+                                                        : "Rechercher un pays..."}
+                                                    className="w-full"
+                                                    buttonClassName="h-11 text-sm font-medium"
+                                                />
+                                                {caAvailableCountries.length === 0 && (
+                                                    <p className="text-xs text-amber-600">⚠️ Aucun pays CA configuré pour cette agence</p>
+                                                )}
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <label htmlFor="ca-route-select" className="block text-xs font-semibold text-slate-600">
+                                                    Trajet disponible <span className="text-amber-600">*</span>
+                                                </label>
+                                                <SearchableDropdown
+                                                    id="ca-route-select"
+                                                    options={availableRouteOptions}
+                                                    onSelect={(option) => handleRouteSelect(option.id)}
+                                                    disabled={!selectedCaCountryCode}
+                                                    placeholder={!selectedCaCountryCode
+                                                        ? "Choisissez d'abord un pays"
+                                                        : selectedRouteId
+                                                            ? availableRouteOptions.find(r => r.id === selectedRouteId)?.label || "Rechercher un trajet..."
+                                                            : "Rechercher un trajet..."}
+                                                    className="w-full"
+                                                    buttonClassName="h-11 text-sm font-medium"
+                                                />
+                                            </div>
                                         </div>
                                     )}
 
