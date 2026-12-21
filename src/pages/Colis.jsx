@@ -19,7 +19,6 @@ import {
 } from "@heroicons/react/24/outline";
 import { MapPinned, Loader2 } from "lucide-react";
 import QRScanner from "../components/QRScanner";
-import ColisDetailsDrawer from "../components/common/ColisDetailsDrawer";
 import PageHeader from "../components/ui/PageHeader";
 import SearchableDropdown from "../components/common/SearchableDropdown";
 import { getCountryName } from "../utils/countries";
@@ -50,7 +49,6 @@ const Colis = () => {
     // (choix de l'agence d'arrivée + confirmation de départ), pas par
     // sélection multiple de colis comme Extraville - onglet séparé.
     const [activeTab, setActiveTab] = useState('extraville');
-    const [detailsColis, setDetailsColis] = useState(null);
     
     // Suivre les colis déjà scannés pour éviter les messages en double
     const scannedCodesRef = useRef(new Set());
@@ -675,22 +673,8 @@ const Colis = () => {
                                             </div>
                                         )}
 
-                                        {/* Footer Actions : le bouton Détails reste toujours visible,
-                                            même une fois le colis envoyé - seul "Envoyer" disparaît. */}
-                                        <div className="px-3 pb-3 pt-1 flex items-center justify-between gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setDetailsColis(item);
-                                                }}
-                                                className="px-2.5 py-1.5 bg-slate-900 text-white rounded text-[9px] font-bold uppercase hover:bg-slate-800 transition-all flex items-center gap-1"
-                                            >
-                                                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                                                </svg>
-                                                Détails
-                                            </button>
+                                        {/* Footer Actions : seul "Envoyer" ; le détail se consulte via l'expédition (bandeau). */}
+                                        <div className="px-3 pb-3 pt-1 flex items-center justify-end gap-2">
                                             {!item.is_sent && (
                                                 <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                                                     <button
@@ -741,13 +725,12 @@ const Colis = () => {
                                     <th className="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Expédition</th>
                                     <th className="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">Poids & Dimensions</th>
                                     <th className="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Montant</th>
-                                    <th className="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-slate-100">
                                 {loadingColis && allColis.length === 0 ? (
                                     <tr>
-                                        <td colSpan="7" className="px-4 py-12 text-center">
+                                        <td colSpan="6" className="px-4 py-12 text-center">
                                             <ArrowPathIcon className="mx-auto h-8 w-8 text-indigo-400 animate-spin" />
                                             <p className="mt-2 text-sm text-slate-500">Chargement...</p>
                                         </td>
@@ -759,12 +742,12 @@ const Colis = () => {
                                             <React.Fragment key={exp.id}>
                                                 {/* ══ SÉPARATEUR ENTRE EXPÉDITIONS ══ */}
                                                 <tr className="h-3 bg-gradient-to-r from-slate-100 via-slate-50 to-slate-100">
-                                                    <td colSpan="7" className="border-t-4 border-slate-200"></td>
+                                                    <td colSpan="6" className="border-t-4 border-slate-200"></td>
                                                 </tr>
 
                                                 {/* 📦 EXPEDITION HEADER - Design Card-like avec ombre */}
                                                 <tr className="bg-gradient-to-r from-[#005566] via-[#007a8c] to-[#005566] shadow-lg">
-                                                    <td className="px-5 py-3.5" colSpan="7">
+                                                    <td className="px-5 py-3.5" colSpan="6">
                                                         <div className="flex items-center justify-between">
                                                             <div className="flex items-center gap-4">
                                                                 {/* Badge référence */}
@@ -803,7 +786,7 @@ const Colis = () => {
 
                                                 {/* ── Ligne de transition header → colis (bordure fine) ── */}
                                                 <tr className="h-0.5 bg-[#007a8c]/10">
-                                                    <td colSpan="7" className="border-b border-[#007a8c]/20"></td>
+                                                    <td colSpan="6" className="border-b border-[#007a8c]/20"></td>
                                                 </tr>
 
                                                 {/* 📋 COLIS ROWS */}
@@ -895,26 +878,13 @@ const Colis = () => {
                                                                 <ConvertedAmount amount={item.montant_colis_total} sourceCurrency={item.expedition?.devise_origine} />
                                                             </div>
                                                         </td>
-                                                        <td className="px-4 py-4 text-center" onClick={(e) => e.stopPropagation()}>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setDetailsColis(item)}
-                                                                className="inline-flex items-center px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors"
-                                                                title="Détails du colis"
-                                                            >
-                                                                <svg className="w-4 h-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                                                                </svg>
-                                                                Détails
-                                                            </button>
-                                                        </td>
                                                     </tr>
                                                 ))}
                                             </React.Fragment>
                                         );
                                     })
                                 ) : (
-                                    <tr><td colSpan="7" className="py-20 text-center font-bold text-slate-400 italic">Aucun colis trouvé</td></tr>
+                                    <tr><td colSpan="6" className="py-20 text-center font-bold text-slate-400 italic">Aucun colis trouvé</td></tr>
                                 )}
                             </tbody>
                         </table>
@@ -1109,8 +1079,6 @@ const Colis = () => {
                 </div>
             )}
 
-            {/* ColisDetailsDrawer */}
-            <ColisDetailsDrawer colis={detailsColis} onClose={() => setDetailsColis(null)} />
         </div>
     );
 };

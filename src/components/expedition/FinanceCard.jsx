@@ -26,6 +26,8 @@ const FinanceCard = ({ expedition, formatCurrency, onRecordTransaction, onOpenFr
     // l'agence : les boutons "Encaisser"/"Décider" ne doivent pas être
     // actionnables sur une expédition encore en_attente.
     const expeditionAcceptee = expedition.statut_expedition !== 'en_attente';
+    // Le transport ne s'encaisse qu'une fois les colis réceptionnés à l'agence.
+    const colisRecus = !['en_attente', 'accepted', 'en_cours_enlevement', 'en_cours_depot'].includes(expedition.statut_expedition);
     // Une fois la décision agence prise (payé maintenant OU à percevoir à
     // l'arrivée), il n'y a plus d'urgence à signaler même si le montant n'est
     // pas encore réellement encaissé - seule l'absence de décision est bloquante.
@@ -158,7 +160,7 @@ const FinanceCard = ({ expedition, formatCurrency, onRecordTransaction, onOpenFr
                     <StatusPill
                         label="Frais expédition"
                         paid={expeditionPaid}
-                        onClick={!isCredit && expeditionAcceptee ? () => onRecordTransaction('montant_expedition') : null}
+                        onClick={!isCredit && colisRecus ? () => onRecordTransaction('montant_expedition') : null}
                     />
                     {fraisAnnexes > 0 && (
                         <StatusPill

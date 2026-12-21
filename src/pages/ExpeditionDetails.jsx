@@ -498,9 +498,9 @@ const ExpeditionDetails = () => {
                                     </button>
                                 )}
 
-                                {/* Encaisser suppose que l'expédition a été acceptée : on ne
-                                    prend pas le paiement d'une demande encore en attente. */}
-                                {expedition.statut_expedition !== 'en_attente'
+                                {/* Encaisser suppose que les colis ont été réceptionnés à l'agence
+                                    (montant encore susceptible de changer avant). */}
+                                {!['en_attente', 'accepted', 'en_cours_enlevement', 'en_cours_depot'].includes(expedition.statut_expedition)
                                     && expedition.statut_paiement_expedition !== 'paye'
                                     && !expedition.is_paiement_credit && (
                                     <button
