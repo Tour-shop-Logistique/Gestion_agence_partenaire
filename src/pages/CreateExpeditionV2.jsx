@@ -1500,7 +1500,7 @@ const CreateExpeditionV2 = () => {
                                         </div>
                                     </div>
 
-                                    {/* Trajet — DHD uniquement : pays puis trajet ville-à-ville */}
+                                    {/* Trajet — DHD : pays puis trajet ville-à-ville */}
                                     {(formData.type_expedition === 'GROUPAGE_DHD_AERIEN' || formData.type_expedition === 'GROUPAGE_DHD_MARITIME') && (
                                         <div className="space-y-3">
                                             <div className="space-y-1.5">
@@ -1543,11 +1543,32 @@ const CreateExpeditionV2 = () => {
                                         </div>
                                     )}
 
+                                    {/* Trajet — CA : liste directe des trajets configurés (pas de filtre pays en amont) */}
+                                    {formData.type_expedition === 'GROUPAGE_CA' && (
+                                        <div className="space-y-1.5">
+                                            <label htmlFor="ca-route-select" className="block text-xs font-semibold text-slate-600">
+                                                Trajet disponible <span className="text-amber-600">*</span>
+                                            </label>
+                                            <SearchableDropdown
+                                                id="ca-route-select"
+                                                options={availableRouteOptions}
+                                                onSelect={(option) => handleRouteSelect(option.id)}
+                                                placeholder={selectedRouteId
+                                                    ? availableRouteOptions.find(r => r.id === selectedRouteId)?.label || "Rechercher un trajet..."
+                                                    : "Rechercher un trajet..."}
+                                                className="w-full"
+                                                buttonClassName="h-11 text-sm font-medium"
+                                            />
+                                            {availableRoutes.length === 0 && (
+                                                <p className="text-xs text-amber-600">⚠️ Aucun trajet CA configuré pour cette agence</p>
+                                            )}
+                                        </div>
+                                    )}
+
                                     {/* Destination + Départ — 2 colonnes */}
                                     <div className="grid grid-cols-2 gap-3 p-4 bg-slate-50/80 rounded-lg border border-slate-200">
-                                        {/* Pour DHD, le pays est déjà choisi via le dropdown pays-puis-trajet
-                                            au-dessus : ce champ générique serait redondant et contradictoire. */}
-                                        {(formData.type_expedition === 'GROUPAGE_DHD_AERIEN' || formData.type_expedition === 'GROUPAGE_DHD_MARITIME') ? (
+                                        {/* Pour DHD et CA avec trajet choisi, le pays est déjà déduit du trajet */}
+                                        {(formData.type_expedition === 'GROUPAGE_DHD_AERIEN' || formData.type_expedition === 'GROUPAGE_DHD_MARITIME' || (formData.type_expedition === 'GROUPAGE_CA' && selectedRoute)) ? (
                                             <div className="space-y-1.5">
                                                 <label className="block text-xs font-semibold text-slate-600">Pays destination</label>
                                                 <div className="w-full h-11 px-3 flex items-center rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 uppercase">
@@ -1638,8 +1659,8 @@ const CreateExpeditionV2 = () => {
                                             <label htmlFor="destinataire_ville" className="block text-xs font-semibold text-slate-600">
                                                 Ville destination <span className="text-amber-600">*</span>
                                             </label>
-                                            {(formData.type_expedition === 'GROUPAGE_DHD_AERIEN' || formData.type_expedition === 'GROUPAGE_DHD_MARITIME') ? (
-                                                // Lecture seule : ville déduite du trajet DHD sélectionné
+                                            {(formData.type_expedition === 'GROUPAGE_DHD_AERIEN' || formData.type_expedition === 'GROUPAGE_DHD_MARITIME' || (formData.type_expedition === 'GROUPAGE_CA' && selectedRoute)) ? (
+                                                // Lecture seule : ville déduite du trajet sélectionné
                                                 <div
                                                     id="destinataire_ville"
                                                     className="w-full h-11 px-3 flex items-center rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 cursor-not-allowed"
