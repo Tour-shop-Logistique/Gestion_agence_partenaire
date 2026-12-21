@@ -22,6 +22,19 @@ import { compressImage } from "../utils/compressImage";
 import PageHeader from "../components/ui/PageHeader";
 import { estProduitColisAccompagnes } from '../utils/categorieColisAccompagnes';
 
+// Aperçu d'une photo choisie (File) : l'URL objet est libérée au démontage
+// ou au changement de fichier pour éviter les fuites mémoire.
+const PhotoThumb = ({ file }) => {
+    const [url, setUrl] = useState(null);
+    useEffect(() => {
+        if (!file) return undefined;
+        const objectUrl = URL.createObjectURL(file);
+        setUrl(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
+    }, [file]);
+    return url ? <img src={url} alt="" className="w-full h-full object-cover" /> : null;
+};
+
 // Correspondance entre la valeur de type_expedition du formulaire
 // Correspondance entre la valeur de type_expedition du formulaire
 // et la valeur "type_expedition" renvoyée par l'API (dashboard/expéditions)
@@ -105,11 +118,11 @@ const CityAutocomplete = ({ id, value, onChange, cities, loading, inputCls }) =>
                         setShowSuggestions(true);
                     }
                 }}
-                placeholder={loading ? "Chargement des villes…" : "Paris…"}
-                className={inputCls(value, true)}
+                placeholder={loading ? "Chargement…" : "Saisir une ville"}
+                className={`${inputCls(value, true)} ${loading ? 'pr-9' : ''}`}
             />
             {loading && (
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">chargement…</span>
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 border-2 border-slate-200 border-t-[#007a8a] rounded-full animate-spin" />
             )}
             {showSuggestions && suggestions.length > 0 && (
                 <div className="absolute z-50 top-full mt-1 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-lg max-h-48 overflow-y-auto">
@@ -227,6 +240,10 @@ const CreateExpeditionV2 = () => {
         expediteur_pays: getCountryName("CI"),
         expediteur_numero_piece_identite: "",
         expediteur_date_expiration_piece_identite: "",
+        expediteur_whatsapp_number: "",
+        expediteur_societe: "",
+        expediteur_quartier: "",
+        expediteur_code_postal: "",
 
         // Destinataire
         destinataire_nom_prenom: "",
@@ -235,6 +252,10 @@ const CreateExpeditionV2 = () => {
         destinataire_adresse: "",
         destinataire_ville: "",
         destinataire_code_postal: "",
+        destinataire_whatsapp_number: "",
+        destinataire_societe: "",
+        destinataire_quartier: "",
+        destinataire_etat: "",
         // Commune de destination (interville uniquement) - remplace la
         // notion de pays/trajet pour ce type, intra-pays par nature.
         destinataire_commune_id: "",
@@ -836,6 +857,12 @@ const CreateExpeditionV2 = () => {
 
     const handleInputChange = (e) => {
         const { name, value, type, checked } = e.target;
+        // Téléphone / WhatsApp : chiffres uniquement, "+" autorisé seulement en tête
+        if (/_(telephone|whatsapp_number)$/.test(name)) {
+            const nettoye = value.replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
+            setFormData(prev => ({ ...prev, [name]: nettoye }));
+            return;
+        }
         setFormData(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
     };
 
@@ -848,6 +875,9 @@ const CreateExpeditionV2 = () => {
             destinataire_telephone: prev.expediteur_telephone,
             destinataire_email: prev.expediteur_email,
             destinataire_adresse: prev.expediteur_adresse,
+            destinataire_whatsapp_number: prev.expediteur_whatsapp_number,
+            destinataire_societe: prev.expediteur_societe,
+            destinataire_quartier: prev.expediteur_quartier,
         }));
     };
 
@@ -1174,6 +1204,11 @@ const CreateExpeditionV2 = () => {
             })
         };
 
+        // Le backend attend le WhatsApp au format +XXXXXXXX (regex stricte) : on retire espaces/tirets/points
+        ['expediteur_whatsapp_number', 'destinataire_whatsapp_number'].forEach(k => {
+            payload[k] = (payload[k] || '').replace(/[\s.-]/g, '');
+        });
+
         console.log("creation Payload (Clean):", payload);
         const result = await createExpedition(payload);
 
@@ -1271,13 +1306,11 @@ const CreateExpeditionV2 = () => {
         if (isDisabled) {
             return 'border-slate-200 bg-slate-50';
         }
-        if (isRequired && !value) {
-            return 'border-2 border-amber-400 bg-amber-50/30 focus:border-amber-500 focus:ring-amber-500/20';
-        }
+        // Bordure sobre : l'astérisque des libellés signale déjà les champs requis.
         if (value) {
-            return 'border-2 border-emerald-400 bg-emerald-50/30 focus:border-emerald-500 focus:ring-emerald-500/20';
+            return 'border border-slate-300 bg-white focus:border-[#007a8a] focus:ring-2 focus:ring-[#007a8a]/20';
         }
-        return 'border-2 border-slate-300 focus:border-indigo-500 focus:ring-indigo-500/20';
+        return `border ${isRequired ? 'border-slate-400' : 'border-slate-300'} bg-white focus:border-[#007a8a] focus:ring-2 focus:ring-[#007a8a]/20`;
     };
 
     // Validation des étapes
@@ -1289,19 +1322,27 @@ const CreateExpeditionV2 = () => {
     };
 
     // Liste lisible des champs qui bloquent encore le passage à l'étape 2
-    const missingStep1Fields = [
-        !formData.pays_destination && "pays de destination",
-        !formData.destinataire_ville && "ville de destination",
-    ].filter(Boolean);
+    // DHD / CA : pays et ville viennent du trajet choisi, on demande donc "le trajet"
+    const estTypeATrajet = ['GROUPAGE_DHD_AERIEN', 'GROUPAGE_DHD_MARITIME', 'GROUPAGE_CA'].includes(formData.type_expedition);
+    const missingStep1Fields = estTypeATrajet
+        ? [!formData.destinataire_ville && "pays et trajet"].filter(Boolean)
+        : [
+            !formData.pays_destination && "pays de destination",
+            !formData.destinataire_ville && (formData.type_expedition === 'INTERVILLE' ? "commune de destination" : "ville de destination"),
+        ].filter(Boolean);
 
     const canProceedToStep3 = () => {
-        return formData.colis.every(isColisComplete) && simulationResult && !colisDirty;
+        // La photo n'est pas exigée pour estimer le tarif, seulement pour continuer
+        return formData.colis.every(c => isColisComplete(c) && c.photo) && simulationResult && !colisDirty;
     };
 
     const canProceedToStep4 = () => {
+        // Adresses requises par le backend (validation 'required' à la création)
         return formData.expediteur_nom_prenom && formData.expediteur_telephone &&
+               formData.expediteur_adresse?.trim() &&
                formData.expediteur_numero_piece_identite && formData.expediteur_date_expiration_piece_identite &&
-               formData.destinataire_nom_prenom && formData.destinataire_telephone;
+               formData.destinataire_nom_prenom && formData.destinataire_telephone &&
+               formData.destinataire_adresse?.trim();
     };
 
     const handleNextStep = () => {
@@ -1310,7 +1351,10 @@ const CreateExpeditionV2 = () => {
             return;
         }
         if (step === 2 && !canProceedToStep3()) {
-            toast.info(colisDirty
+            const sansPhoto = formData.colis.findIndex(c => !c.photo);
+            toast.info(sansPhoto !== -1 && simulationResult && !colisDirty
+                ? `Colis #${sansPhoto + 1} : la photo du colis est obligatoire`
+                : colisDirty
                 ? "Les colis ont été modifiés : veuillez recalculer le tarif avant de continuer"
                 : "Veuillez enregistrer les colis et simuler le tarif");
             return;
@@ -1326,6 +1370,48 @@ const CreateExpeditionV2 = () => {
     // Classes communes pour les inputs — touch-friendly (h-11 = 44px)
     const inputCls = (value, required = false) =>
         `w-full rounded-lg text-sm font-medium h-11 px-3 outline-none transition-colors ${getInputBorderClass(value, required)}`;
+
+    // Champ texte simple de l'étape Clients (lié à formData par son name)
+    const renderClientField = (name, label, { type = 'text', placeholder = '', required = false, hint = '' } = {}) => (
+        <div className="space-y-1.5 min-w-0">
+            <label htmlFor={name} className="block text-sm font-medium text-slate-700">
+                {label}{required && <span className="text-amber-600"> *</span>}
+            </label>
+            <input
+                id={name}
+                type={type}
+                name={name}
+                value={formData[name] ?? ''}
+                onChange={handleInputChange}
+                placeholder={placeholder}
+                className={inputCls(formData[name], required)}
+            />
+            {hint && <p className="text-xs text-slate-400">{hint}</p>}
+        </div>
+    );
+
+    // Champ numérique de colis avec unité affichée dans le champ (kg, cm, devise).
+    const renderColisNum = (index, colis, field, label, unit, { required = false, step = '0.1', className = '' } = {}) => (
+        <div className={`space-y-1.5 min-w-0 ${className}`}>
+            <label className="block text-sm font-medium text-slate-700 truncate">
+                {label}{required && <span className="text-amber-600"> *</span>}
+            </label>
+            <div className="relative">
+                <input
+                    type="number"
+                    step={step}
+                    min="0"
+                    inputMode="decimal"
+                    value={colis[field]}
+                    onChange={(e) => handleColisChange(index, field, e.target.value)}
+                    onFocus={(e) => e.target.select()}
+                    placeholder="0"
+                    className={`${inputCls(colis[field], required)} ${unit.length > 2 ? 'pr-12' : 'pr-8'} [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-400">{unit}</span>
+            </div>
+        </div>
+    );
 
     const steps = [
         { num: 1, label: "Trajet",   short: "1" },
@@ -1374,37 +1460,8 @@ const CreateExpeditionV2 = () => {
                 onClose={fermerCamera}
                 onCapture={(file) => handleColisPhoto(cameraColisIndex, file)}
             />
-            {/* Bandeau tarif mobile — affiché en bas quand simulationResult existe à l'étape 2 */}
-            {step === 2 && simulationResult && (
-                <div className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 text-white px-4 py-3 flex items-center justify-between shadow-lg ${colisDirty ? 'bg-amber-600' : 'bg-emerald-600'}`}>
-                    <div>
-                        <p className={`text-[11px] font-medium ${colisDirty ? 'text-amber-100' : 'text-emerald-100'}`}>
-                            {colisDirty ? 'Colis modifiés' : 'Total estimé'}
-                        </p>
-                        <p className="text-lg font-bold leading-tight">
-                            {colisDirty
-                                ? 'Tarif à recalculer'
-                                : `${(parseFloat(simulationTarif?.montant_expedition || simulationResult?.total_price || 0) + totalEmballage).toLocaleString()} ${getCurrencyLabel()}`}
-                        </p>
-                    </div>
-                    <button
-                        onClick={colisDirty ? handleSimulate : handleNextStep}
-                        disabled={colisDirty ? (simulating || !formData.colis.every(isColisComplete)) : !canProceedToStep3()}
-                        className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-bold transition-all ${
-                            (colisDirty ? !simulating : canProceedToStep3())
-                                ? 'bg-white text-emerald-700 active:bg-emerald-50'
-                                : 'bg-emerald-800/50 text-emerald-300 cursor-not-allowed'
-                        }`}
-                    >
-                        {colisDirty ? 'Recalculer' : 'Continuer'}
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                        </svg>
-                    </button>
-                </div>
-            )}
 
-            <div className={`min-h-screen ${step === 2 && simulationResult ? 'pb-20 lg:pb-0' : ''}`}>
+            <div className="min-h-screen">
                 {/* ── Header sticky ── */}
                 <div className="sticky top-0 z-20 border-b border-slate-200/60">
                     <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2 sm:py-3">
@@ -1415,15 +1472,15 @@ const CreateExpeditionV2 = () => {
                             }
                             actions={
                                 /* Stepper — compact sur mobile, complet sur desktop */
-                                <div className="flex items-center bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
+                                <div className="w-full sm:w-auto flex items-center bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
                                     {steps.map((s, idx) => (
                                         <React.Fragment key={s.num}>
                                             <button
                                                 type="button"
                                                 onClick={() => { if (step > s.num) setStep(s.num); }}
-                                                className={`flex items-center gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs font-semibold transition-all ${
+                                                className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
                                                     step === s.num
-                                                        ? 'bg-slate-800 text-white'
+                                                        ? 'bg-[#007a8a] text-white'
                                                         : step > s.num
                                                             ? 'text-emerald-600 hover:bg-emerald-50 cursor-pointer'
                                                             : 'text-slate-400 cursor-default'
@@ -1438,7 +1495,8 @@ const CreateExpeditionV2 = () => {
                                                 }`}>
                                                     {step > s.num ? '✓' : s.num}
                                                 </span>
-                                                <span className="hidden sm:inline">{s.label}</span>
+                                                {/* Mobile : seul le libellé de l'étape en cours est affiché, faute de place */}
+                                                <span className={step === s.num ? 'inline' : 'hidden sm:inline'}>{s.label}</span>
                                             </button>
                                             {idx < 3 && (
                                                 <svg className="w-3 h-3 text-slate-300 mx-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1453,65 +1511,89 @@ const CreateExpeditionV2 = () => {
                     </div>
                 </div>
                 {/* ── Contenu scrollable ── */}
-                <div className="max-w-7xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
+                <div className="max-w-7xl mx-auto px-0 sm:px-4 py-4 sm:py-6">
                     <div className="space-y-4 sm:space-y-6">
                         {/* ÉTAPE 1: CHOISIR LE TRAJET */}
                         {step === 1 && (
                             <>
-                                <div className="py-3 sm:py-4 flex items-center gap-3">
-                                    <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center flex-shrink-0">
-                                        <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <div className="px-3 sm:px-0 py-3 sm:py-4 flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-xl bg-[#007a8a] flex items-center justify-center flex-shrink-0">
+                                        <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
                                         </svg>
                                     </div>
                                     <div>
-                                        <h2 className="text-sm font-bold text-slate-800">Étape 1 — Trajet</h2>
-                                        <p className="text-xs text-slate-400">Type d'expédition et destination</p>
+                                        <h2 className="text-base sm:text-lg font-semibold text-slate-900">Étape 1 — Trajet</h2>
+                                        <p className="text-sm text-slate-500">Type d'expédition et destination</p>
                                     </div>
                                 </div>
-                                <div className="space-y-5">
+                                <div className="space-y-4">
 
                                     {/* Types d'expédition */}
-                                    <div className="space-y-2">
-                                        <label className="block text-xs font-semibold text-slate-600">
+                                    <section className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm p-4 sm:p-5 space-y-3">
+                                        <h3 className="text-sm font-semibold text-slate-900">
                                             Type d'expédition <span className="text-amber-600">*</span>
-                                        </label>
-                                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-3">
-                                            {TYPE_EXPEDITION_OPTIONS.map(type => (
-                                                <button
-                                                    key={type.value}
-                                                    type="button"
-                                                    onClick={() => setFormData(prev => ({ ...prev, type_expedition: type.value }))}
-                                                    aria-pressed={formData.type_expedition === type.value}
-                                                    className={`relative p-2.5 sm:p-3 rounded-lg border-2 transition-all active:scale-95 ${
-                                                        formData.type_expedition === type.value
-                                                            ? 'border-indigo-500 bg-indigo-50 shadow-sm'
-                                                            : 'border-slate-200 bg-white hover:border-slate-300'
-                                                    }`}
-                                                >
-                                                    {formData.type_expedition === type.value && (
-                                                        <div className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-indigo-500 rounded-full flex items-center justify-center">
-                                                            <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                                                            </svg>
-                                                        </div>
-                                                    )}
-                                                    <div className="flex flex-col items-center gap-1">
-                                                        <span className="text-lg sm:text-xl">{type.icon}</span>
-                                                        <span className={`text-[10px] sm:text-xs font-bold leading-tight text-center ${
-                                                            formData.type_expedition === type.value ? 'text-indigo-700' : 'text-slate-600'
-                                                        }`}>{type.label}</span>
-                                                    </div>
-                                                </button>
-                                            ))}
+                                        </h3>
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3">
+                                            {TYPE_EXPEDITION_OPTIONS.map(type => {
+                                                const estChoisi = formData.type_expedition === type.value;
+                                                return (
+                                                    <button
+                                                        key={type.value}
+                                                        type="button"
+                                                        // DHD et CA : livraison à domicile décochée par défaut (option payante à choisir)
+                                                        onClick={() => setFormData(prev => ({
+                                                            ...prev,
+                                                            type_expedition: type.value,
+                                                            is_livraison_domicile: !type.value.startsWith('GROUPAGE_'),
+                                                        }))}
+                                                        aria-pressed={estChoisi}
+                                                        className={`flex items-center gap-2.5 p-2.5 sm:p-3 rounded-xl border text-left transition-all active:scale-[0.98] ${
+                                                            estChoisi
+                                                                ? 'border-[#007a8a] bg-[#e6f6f8] ring-1 ring-[#007a8a]'
+                                                                : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                                                        }`}
+                                                    >
+                                                        <span className={`w-9 h-9 rounded-lg flex items-center justify-center text-lg shrink-0 ${estChoisi ? 'bg-white' : 'bg-slate-100'}`}>
+                                                            {type.icon}
+                                                        </span>
+                                                        <span className={`text-sm font-medium leading-tight ${estChoisi ? 'text-[#005566]' : 'text-slate-700'}`}>
+                                                            {type.label}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
                                         </div>
-                                    </div>
+                                    </section>
+
+                                    {/* Trajet : départ (agence, fixe) à gauche, destination à droite */}
+                                    <section className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm">
+                                        <div className="grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)]">
+                                            <div className="p-4 sm:p-5 bg-slate-50 border-b md:border-b-0 md:border-r border-slate-200 sm:rounded-t-2xl md:rounded-tr-none md:rounded-l-2xl">
+                                                <p className="text-sm font-semibold text-slate-900">Départ</p>
+                                                <div className="mt-3 flex items-center gap-3">
+                                                    <span className="w-10 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-[#007a8a] shrink-0">
+                                                        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                        </svg>
+                                                    </span>
+                                                    <div className="min-w-0">
+                                                        <p className="text-base font-semibold text-slate-900 truncate uppercase">{formData.expediteur_ville || '—'}</p>
+                                                        <p className="text-sm text-slate-500 truncate capitalize">{(formData.pays_depart || '—').toLowerCase()}</p>
+                                                    </div>
+                                                </div>
+                                                <p className="mt-2 text-xs text-slate-400">Fixé par votre agence</p>
+                                            </div>
+
+                                            <div className="p-4 sm:p-5 space-y-4 min-w-0">
+                                                <p className="text-sm font-semibold text-slate-900">Destination</p>
 
                                     {/* Trajet — DHD : pays puis trajet ville-à-ville */}
                                     {(formData.type_expedition === 'GROUPAGE_DHD_AERIEN' || formData.type_expedition === 'GROUPAGE_DHD_MARITIME') && (
-                                        <div className="space-y-3">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div className="space-y-1.5">
-                                                <label htmlFor="dhd-country-select" className="block text-xs font-semibold text-slate-600">
+                                                <label htmlFor="dhd-country-select" className="block text-sm font-medium text-slate-700">
                                                     Pays de destination <span className="text-amber-600">*</span>
                                                 </label>
                                                 <SearchableDropdown
@@ -1530,8 +1612,8 @@ const CreateExpeditionV2 = () => {
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label htmlFor="route-select" className="block text-xs font-semibold text-slate-600">
-                                                    Trajet disponible
+                                                <label htmlFor="route-select" className="block text-sm font-medium text-slate-700">
+                                                    Trajet disponible <span className="text-amber-600">*</span>
                                                 </label>
                                                 <SearchableDropdown
                                                     id="route-select"
@@ -1552,9 +1634,9 @@ const CreateExpeditionV2 = () => {
 
                                     {/* Trajet — CA : pays puis trajet (même pattern que DHD) */}
                                     {formData.type_expedition === 'GROUPAGE_CA' && (
-                                        <div className="space-y-3">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div className="space-y-1.5">
-                                                <label htmlFor="ca-country-select" className="block text-xs font-semibold text-slate-600">
+                                                <label htmlFor="ca-country-select" className="block text-sm font-medium text-slate-700">
                                                     Pays de destination <span className="text-amber-600">*</span>
                                                 </label>
                                                 <SearchableDropdown
@@ -1576,7 +1658,7 @@ const CreateExpeditionV2 = () => {
                                                 )}
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label htmlFor="ca-route-select" className="block text-xs font-semibold text-slate-600">
+                                                <label htmlFor="ca-route-select" className="block text-sm font-medium text-slate-700">
                                                     Trajet disponible <span className="text-amber-600">*</span>
                                                 </label>
                                                 <SearchableDropdown
@@ -1596,22 +1678,13 @@ const CreateExpeditionV2 = () => {
                                         </div>
                                     )}
 
-                                    {/* Destination + Départ — 2 colonnes */}
-                                    <div className="grid grid-cols-2 gap-3 p-4 bg-slate-50/80 rounded-lg border border-slate-200">
-                                        {/* Pour DHD et CA avec trajet choisi, le pays est déjà déduit du trajet */}
-                                        {(formData.type_expedition === 'GROUPAGE_DHD_AERIEN' || formData.type_expedition === 'GROUPAGE_DHD_MARITIME' || (formData.type_expedition === 'GROUPAGE_CA' && selectedRoute)) ? (
+                                    {/* Destination LD : pays puis ville libre */}
+                                    {formData.type_expedition === 'SIMPLE' && (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div className="space-y-1.5">
-                                                <label className="block text-xs font-semibold text-slate-600">Pays destination</label>
-                                                <div className="w-full h-11 px-3 flex items-center rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 uppercase">
-                                                    {formData.pays_destination || "—"}
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <div className="space-y-1.5">
-                                                <label htmlFor="pays_destination" className="block text-xs font-semibold text-slate-600">
-                                                    Pays destination <span className="text-amber-600">*</span>
+                                                <label htmlFor="pays_destination" className="block text-sm font-medium text-slate-700">
+                                                    Pays de destination <span className="text-amber-600">*</span>
                                                 </label>
-                                                {formData.type_expedition === 'SIMPLE' ? (
                                                 <>
                                                     {/* Sélecteur de pays pour LD avec recherche */}
                                                     <SearchableDropdown
@@ -1657,50 +1730,30 @@ const CreateExpeditionV2 = () => {
                                                             Aucun pays configuré
                                                         </p>
                                                     )}
-                                                    {availableCountriesForLD.length > 0 && selectedRouteId && (
-                                                        <p className="text-[10px] text-emerald-600 mt-1">
-                                                            ✓ Pays sélectionné
-                                                        </p>
-                                                    )}
                                                 </>
-                                            ) : (
-                                                // Atteint uniquement par CA à ce stade (DHD est masqué
-                                                // ci-dessus, SIMPLE prend la branche précédente) - CA
-                                                // n'affiche que les pays où un tarif CA est réellement configuré.
-                                                <SearchableDropdown
-                                                    id="pays_destination"
-                                                    options={caAvailableCountries}
-                                                    onSelect={(country) => {
-                                                        const paysName = extractCountryName(country.label);
-                                                        setFormData(prev => ({
-                                                            ...prev,
-                                                            pays_destination: paysName,
-                                                            code_pays_destination: country.code || "",
-                                                            destinataire_ville: "",
-                                                        }));
-                                                    }}
-                                                    placeholder={formData.pays_destination || "Rechercher un pays..."}
-                                                    className="w-full"
-                                                    buttonClassName="h-11 text-sm font-medium"
-                                                />
-                                            )}
-                                        </div>
-                                        )}
-                                        <div className="space-y-1.5">
-                                            <label htmlFor="destinataire_ville" className="block text-xs font-semibold text-slate-600">
-                                                Ville destination <span className="text-amber-600">*</span>
-                                            </label>
-                                            {(formData.type_expedition === 'GROUPAGE_DHD_AERIEN' || formData.type_expedition === 'GROUPAGE_DHD_MARITIME' || (formData.type_expedition === 'GROUPAGE_CA' && selectedRoute)) ? (
-                                                // Lecture seule : ville déduite du trajet sélectionné
-                                                <div
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <label htmlFor="destinataire_ville" className="block text-sm font-medium text-slate-700">
+                                                    Ville de destination <span className="text-amber-600">*</span>
+                                                </label>
+                                                <CityAutocomplete
                                                     id="destinataire_ville"
-                                                    className="w-full h-11 px-3 flex items-center rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 cursor-not-allowed"
-                                                    title="La ville de destination correspond au trajet sélectionné et ne peut pas être modifiée"
-                                                >
-                                                    {formData.destinataire_ville || "—"}
-                                                </div>
-                                            ) : formData.type_expedition === 'INTERVILLE' ? (
-                                                // Interville : liste des communes configurées dans le pays de l'agence
+                                                    value={formData.destinataire_ville}
+                                                    onChange={(val) => setFormData(prev => ({ ...prev, destinataire_ville: val }))}
+                                                    cities={citiesForDestination}
+                                                    loading={citiesLoading}
+                                                    inputCls={inputCls}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Destination Interville : commune dans le pays de l'agence */}
+                                    {formData.type_expedition === 'INTERVILLE' && (
+                                        <div className="space-y-1.5">
+                                            <label htmlFor="destinataire_ville" className="block text-sm font-medium text-slate-700">
+                                                Commune de destination <span className="text-amber-600">*</span>
+                                            </label>
                                                 <>
                                                     <SearchableDropdown
                                                         id="destinataire_ville"
@@ -1720,55 +1773,47 @@ const CreateExpeditionV2 = () => {
                                                         buttonClassName="h-11 text-sm font-medium"
                                                     />
                                                     {intervilleAvailableCommunes.length === 0 && (
-                                                        <p className="text-[10px] text-amber-600 mt-1 flex items-center gap-1">
-                                                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                                            </svg>
-                                                            Aucune commune configurée.
-                                                        </p>
+                                                        <p className="text-xs text-amber-600 mt-1">Aucune commune configurée.</p>
                                                     )}
                                                 </>
-                                            ) : (
-                                                <CityAutocomplete
-                                                    id="destinataire_ville"
-                                                    value={formData.destinataire_ville}
-                                                    onChange={(val) => setFormData(prev => ({ ...prev, destinataire_ville: val }))}
-                                                    cities={citiesForDestination}
-                                                    loading={citiesLoading}
-                                                    inputCls={inputCls}
-                                                />
-                                            )}
                                         </div>
-                                        <div className="space-y-1.5">
-                                            <label htmlFor="pays_depart" className="block text-xs font-semibold text-slate-600">Pays départ</label>
-                                            <div
-                                                id="pays_depart"
-                                                className="w-full h-11 px-3 flex items-center rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 uppercase cursor-not-allowed"
-                                                title="Le pays de départ correspond au pays de votre agence et ne peut pas être modifié"
-                                            >
-                                                {formData.pays_depart || "—"}
+                                    )}
+
+                                    {/* DHD / CA : la ville d'arrivée est déduite du trajet choisi */}
+                                    {(formData.type_expedition === 'GROUPAGE_DHD_AERIEN' || formData.type_expedition === 'GROUPAGE_DHD_MARITIME' || formData.type_expedition === 'GROUPAGE_CA') && formData.destinataire_ville && (
+                                        <div className="flex items-center gap-3 p-3 rounded-xl bg-[#e6f6f8] border border-[#007a8a]/20">
+                                            <span className="w-9 h-9 rounded-lg bg-white flex items-center justify-center text-[#007a8a] shrink-0">
+                                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                </svg>
+                                            </span>
+                                            <div className="min-w-0">
+                                                <p className="text-xs text-[#005566]/70">Arrivée</p>
+                                                <p className="text-sm font-semibold text-[#005566] uppercase break-words">
+                                                    {formData.destinataire_ville}{formData.pays_destination ? `, ${formData.pays_destination}` : ''}
+                                                </p>
                                             </div>
                                         </div>
-                                        <div className="space-y-1.5">
-                                            <label htmlFor="expediteur_ville" className="block text-xs font-semibold text-slate-600">Ville départ</label>
-                                            <div
-                                                id="expediteur_ville"
-                                                className="w-full h-11 px-3 flex items-center rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 cursor-not-allowed"
-                                                title="La ville de départ correspond à la commune de votre agence et ne peut pas être modifiée"
-                                            >
-                                                {formData.expediteur_ville || "—"}
+                                    )}
                                             </div>
                                         </div>
-                                    </div>
+                                    </section>
 
                                     {/* Navigation */}
-                                    <div className="flex flex-col items-end gap-1.5 pt-3 border-t border-slate-100">
+                                    <div className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                                        <p className={`flex-1 text-sm ${missingStep1Fields.length > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                                            {missingStep1Fields.length > 0
+                                                ? `À compléter : ${missingStep1Fields.join(', ')}`
+                                                : 'Trajet complet'}
+                                        </p>
                                         <button
+                                            type="button"
                                             onClick={handleNextStep}
                                             disabled={!canProceedToStep2()}
-                                            className={`w-full sm:w-auto px-6 py-3 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 active:scale-95 ${
+                                            className={`h-11 px-6 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 active:scale-95 ${
                                                 canProceedToStep2()
-                                                    ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm'
+                                                    ? 'bg-[#007a8a] text-white hover:bg-[#005566] shadow-sm'
                                                     : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                                             }`}
                                         >
@@ -1777,11 +1822,6 @@ const CreateExpeditionV2 = () => {
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                                             </svg>
                                         </button>
-                                        {missingStep1Fields.length > 0 && (
-                                            <p className="text-[11px] text-amber-600">
-                                                Champs requis manquants : {missingStep1Fields.join(', ')}
-                                            </p>
-                                        )}
                                     </div>
                                 </div>
                             </>
@@ -1792,17 +1832,17 @@ const CreateExpeditionV2 = () => {
                         {step === 2 && (
                             <div className={simulationResult ? "grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6" : "space-y-4 sm:space-y-6"}>
                                 <div className={simulationResult ? "lg:col-span-2 space-y-4 sm:space-y-6" : "space-y-4 sm:space-y-6"}>
-                                    <section className="overflow-hidden">
-                                        <div className="py-3 sm:py-4 flex items-center justify-between gap-3 flex-wrap">
+                                    <section>
+                                        <div className="px-3 sm:px-0 py-3 sm:py-4 flex items-center justify-between gap-3 flex-wrap">
                                             <div className="flex items-center gap-3">
-                                                <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center flex-shrink-0">
-                                                    <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <div className="w-10 h-10 rounded-xl bg-[#007a8a] flex items-center justify-center flex-shrink-0">
+                                                    <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                                                     </svg>
                                                 </div>
                                                 <div>
-                                                    <h2 className="text-sm font-bold text-slate-800">Étape 2 — Colis</h2>
-                                                    <p className="text-xs text-slate-400">Poids, dimensions, contenu</p>
+                                                    <h2 className="text-base sm:text-lg font-semibold text-slate-900">Étape 2 — Colis</h2>
+                                                    <p className="text-sm text-slate-500">Poids, dimensions, contenu</p>
                                                 </div>
                                             </div>
                                             {/* Rappel du type d'expédition choisi à l'étape 1 - invisible sinon
@@ -1810,7 +1850,7 @@ const CreateExpeditionV2 = () => {
                                             {(() => {
                                                 const typeChoisi = TYPE_EXPEDITION_OPTIONS.find(t => t.value === formData.type_expedition);
                                                 return typeChoisi ? (
-                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-100 text-xs font-semibold text-indigo-700">
+                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-50 border border-cyan-100 text-xs font-semibold text-cyan-800">
                                                         <span>{typeChoisi.icon}</span>
                                                         {typeChoisi.label}
                                                     </span>
@@ -1819,36 +1859,51 @@ const CreateExpeditionV2 = () => {
                                         </div>
                                         <div className="space-y-4 sm:space-y-5">
                                             {formData.colis.map((colis, index) => (
-                                                <div key={index} className="p-3 sm:p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-3 sm:space-y-4">
-                                                    <div className="flex items-center justify-between">
-                                                        <h3 className="text-xs font-bold text-slate-700">Colis #{index + 1}</h3>
-                                                        <div className="flex items-center gap-1">
+                                                <div key={index} className="bg-white sm:rounded-2xl border-y sm:border border-slate-200 shadow-sm overflow-hidden">
+                                                    <div className="flex items-center gap-3 px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200">
+                                                        <span className="w-8 h-8 rounded-lg bg-[#007a8a] text-white text-sm font-semibold flex items-center justify-center shrink-0">{index + 1}</span>
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="text-sm font-semibold text-slate-900 truncate">{colis.designation?.trim() || `Colis ${index + 1}`}</p>
+                                                            <p className="text-xs text-slate-500">
+                                                                {parseFloat(colis.poids) > 0 ? `${colis.poids} kg` : 'Poids à saisir'}
+                                                                {' · '}
+                                                                {colis.articles?.length || 0} article{(colis.articles?.length || 0) > 1 ? 's' : ''}
+                                                            </p>
+                                                        </div>
+                                                        <div className="flex items-center gap-1 shrink-0">
                                                             <button
+                                                                type="button"
                                                                 onClick={() => duplicateColis(index)}
-                                                                className="text-xs text-slate-500 font-semibold flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-slate-100 active:bg-slate-200 transition-colors"
+                                                                title="Dupliquer ce colis"
+                                                                className="h-9 px-2.5 rounded-lg text-sm font-medium text-slate-600 flex items-center gap-1.5 hover:bg-white hover:text-[#007a8a] border border-transparent hover:border-slate-200 transition-colors"
                                                             >
-                                                                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                                                                 </svg>
-                                                                Dupliquer
+                                                                <span className="hidden sm:inline">Dupliquer</span>
                                                             </button>
                                                             {formData.colis.length > 1 && (
                                                                 <button
+                                                                    type="button"
                                                                     onClick={() => removeColis(index)}
-                                                                    className="text-xs text-red-500 font-semibold flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-red-50 active:bg-red-100 transition-colors"
+                                                                    title="Supprimer ce colis"
+                                                                    className="h-9 px-2.5 rounded-lg text-sm font-medium text-red-600 flex items-center gap-1.5 hover:bg-red-50 transition-colors"
                                                                 >
-                                                                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                                                     </svg>
-                                                                    Supprimer
+                                                                    <span className="hidden sm:inline">Supprimer</span>
                                                                 </button>
                                                             )}
                                                         </div>
                                                     </div>
 
+                                                    <div className="grid lg:grid-cols-[minmax(0,1fr)_240px]">
+                                                    <div className="p-4 sm:p-5 space-y-4 min-w-0">
+
                                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                         <div className="space-y-1.5">
-                                                            <label className="block text-xs font-semibold text-slate-600">
+                                                            <label className="block text-sm font-medium text-slate-700">
                                                                 Désignation <span className="text-amber-600">*</span>
                                                             </label>
                                                             <input
@@ -1863,7 +1918,7 @@ const CreateExpeditionV2 = () => {
                                                         {/* Catégorie - Uniquement pour DHD (AERIEN et MARITIME) */}
                                                         {formData.type_expedition.includes('DHD') && (
                                                             <div className="space-y-1.5">
-                                                                <label className="block text-xs font-semibold text-slate-600">
+                                                                <label className="block text-sm font-medium text-slate-700">
                                                                     Catégorie <span className="text-amber-600">*</span>
                                                                     <span className="text-xs text-slate-400 ml-2">
                                                                         ({filteredCategories.length} disponible{filteredCategories.length > 1 ? 's' : ''})
@@ -1893,7 +1948,7 @@ const CreateExpeditionV2 = () => {
                                                         pré-remplit les champs ci-dessous (ajustables ensuite). */}
                                                     {formData.type_expedition === 'INTERVILLE' && grilleFormatsColis.length > 0 && (
                                                         <div className="space-y-1.5">
-                                                            <label className="block text-xs font-semibold text-slate-600">
+                                                            <label className="block text-sm font-medium text-slate-700">
                                                                 Format du colis <span className="text-amber-600">*</span>
                                                             </label>
                                                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -1909,18 +1964,18 @@ const CreateExpeditionV2 = () => {
                                                                             onClick={() => handleSelectFormatColis(index, format)}
                                                                             className={`flex flex-col items-center gap-1 p-2.5 rounded-lg border text-center transition ${
                                                                                 estSelectionne
-                                                                                    ? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500'
-                                                                                    : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/50'
+                                                                                    ? 'border-cyan-600 bg-cyan-50 ring-1 ring-cyan-600'
+                                                                                    : 'border-slate-200 bg-white hover:border-cyan-300 hover:bg-cyan-50/50'
                                                                             }`}
                                                                         >
                                                                             <svg
                                                                                 width={tailleIcone} height={tailleIcone}
-                                                                                className={estSelectionne ? 'text-indigo-600' : 'text-slate-400'}
+                                                                                className={estSelectionne ? 'text-cyan-700' : 'text-slate-400'}
                                                                                 fill="none" viewBox="0 0 24 24" stroke="currentColor"
                                                                             >
                                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                                                                             </svg>
-                                                                            <span className={`text-xs font-semibold ${estSelectionne ? 'text-indigo-700' : 'text-slate-600'}`}>
+                                                                            <span className={`text-xs font-semibold ${estSelectionne ? 'text-cyan-800' : 'text-slate-600'}`}>
                                                                                 {format.nom}
                                                                             </span>
                                                                             <span className="text-[10px] text-slate-400 leading-tight">
@@ -1933,97 +1988,15 @@ const CreateExpeditionV2 = () => {
                                                         </div>
                                                     )}
 
-                                                    <div className={`grid grid-cols-2 gap-2 sm:gap-3 ${showDimensions ? 'sm:grid-cols-5' : 'sm:grid-cols-2'}`}>
-                                                        <div className="space-y-1.5">
-                                                            <label className="block text-[11px] font-semibold text-slate-600">Poids (kg) <span className="text-amber-600">*</span></label>
-                                                            <input
-                                                                type="number"
-                                                                step="0.1"
-                                                                min="0"
-                                                                inputMode="decimal"
-                                                                value={colis.poids}
-                                                                onChange={(e) => handleColisChange(index, 'poids', e.target.value)}
-                                                                onFocus={(e) => e.target.select()}
-                                                                placeholder="0.0"
-                                                                className={inputCls(colis.poids, true)}
-                                                            />
-                                                        </div>
-                                                        {showDimensions && (
-                                                        <div className="space-y-1.5">
-                                                            <label className="block text-[11px] font-semibold text-slate-600">Long. (cm)</label>
-                                                            <input
-                                                                type="number"
-                                                                step="0.1"
-                                                                min="0"
-                                                                inputMode="decimal"
-                                                                value={colis.longueur}
-                                                                onChange={(e) => handleColisChange(index, 'longueur', e.target.value)}
-                                                                onFocus={(e) => e.target.select()}
-                                                                placeholder="0"
-                                                                className={inputCls(colis.longueur)}
-                                                            />
-                                                        </div>
-                                                        )}
-                                                        {showDimensions && (
-                                                        <div className="space-y-1.5">
-                                                            <label className="block text-[11px] font-semibold text-slate-600">Larg. (cm)</label>
-                                                            <input
-                                                                type="number"
-                                                                step="0.1"
-                                                                min="0"
-                                                                inputMode="decimal"
-                                                                value={colis.largeur}
-                                                                onChange={(e) => handleColisChange(index, 'largeur', e.target.value)}
-                                                                onFocus={(e) => e.target.select()}
-                                                                placeholder="0"
-                                                                className={inputCls(colis.largeur)}
-                                                            />
-                                                        </div>
-                                                        )}
-                                                        {showDimensions && (
-                                                        <div className="space-y-1.5">
-                                                            <label className="block text-[11px] font-semibold text-slate-600">Haut. (cm)</label>
-                                                            <input
-                                                                type="number"
-                                                                step="0.1"
-                                                                min="0"
-                                                                inputMode="decimal"
-                                                                value={colis.hauteur}
-                                                                onChange={(e) => handleColisChange(index, 'hauteur', e.target.value)}
-                                                                onFocus={(e) => e.target.select()}
-                                                                placeholder="0"
-                                                                className={inputCls(colis.hauteur)}
-                                                            />
-                                                        </div>
-                                                        )}
-                                                        <div className="space-y-1.5 col-span-2 sm:col-span-1">
-                                                            <label className="block text-[11px] font-semibold text-slate-600">Emballage ({getCurrencyLabel()})</label>
-                                                            <input
-                                                                type="number"
-                                                                step="0"
-                                                                min="0"
-                                                                inputMode="numeric"
-                                                                value={colis.prix_emballage}
-                                                                onChange={(e) => handleColisChange(index, 'prix_emballage', e.target.value)}
-                                                                onFocus={(e) => e.target.select()}
-                                                                placeholder="0" 
-                                                                className={inputCls(colis.prix_emballage)} 
-                                                            />
-                                                        </div>
-                                                        <div className="space-y-1.5 col-span-2 sm:col-span-1">
-                                                            <label className="block text-[11px] font-semibold text-slate-600">Estimation ({getCurrencyLabel()})</label>
-                                                            <input
-                                                                type="number"
-                                                                step="0"
-                                                                min="0"
-                                                                inputMode="numeric"
-                                                                value={colis.prix_estimation}
-                                                                onChange={(e) => handleColisChange(index, 'prix_estimation', e.target.value)}
-                                                                onFocus={(e) => e.target.select()}
-                                                                placeholder="0" 
-                                                                className={inputCls(colis.prix_estimation)} 
-                                                            />
-                                                        </div>
+                                                    {/* Mesures et montants - mobile : poids (+ dimensions) sur une ligne,
+                                                        emballage / estimation côte à côte ; desktop : tout sur une ligne. */}
+                                                    <div className={`grid gap-2 sm:gap-3 ${showDimensions ? 'grid-cols-4 sm:grid-cols-6' : 'grid-cols-2 sm:grid-cols-3'}`}>
+                                                        {renderColisNum(index, colis, 'poids', 'Poids', 'kg', { required: true, className: showDimensions ? '' : 'col-span-2 sm:col-span-1' })}
+                                                        {showDimensions && renderColisNum(index, colis, 'longueur', 'Long.', 'cm')}
+                                                        {showDimensions && renderColisNum(index, colis, 'largeur', 'Larg.', 'cm')}
+                                                        {showDimensions && renderColisNum(index, colis, 'hauteur', 'Haut.', 'cm')}
+                                                        {renderColisNum(index, colis, 'prix_emballage', 'Emballage', getCurrencyLabel(), { step: 'any', className: showDimensions ? 'col-span-2 sm:col-span-1' : '' })}
+                                                        {renderColisNum(index, colis, 'prix_estimation', 'Valeur estimée', getCurrencyLabel(), { step: 'any', className: showDimensions ? 'col-span-2 sm:col-span-1' : '' })}
                                                     </div>
 
                                                     {/* Format du colis - Uniquement pour Interville (tarif dépendant du format) : alerte si
@@ -2042,11 +2015,11 @@ const CreateExpeditionV2 = () => {
                                                         }
 
                                                         return (
-                                                            <div className={`flex items-center gap-2 p-2.5 rounded-lg border ${incoherent ? 'bg-amber-50 border-amber-200' : 'bg-indigo-50 border-indigo-100'}`}>
-                                                                <svg className={`w-4 h-4 shrink-0 ${incoherent ? 'text-amber-500' : 'text-indigo-500'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                            <div className={`flex items-center gap-2 p-2.5 rounded-lg border ${incoherent ? 'bg-amber-50 border-amber-200' : 'bg-cyan-50 border-cyan-100'}`}>
+                                                                <svg className={`w-4 h-4 shrink-0 ${incoherent ? 'text-amber-500' : 'text-cyan-600'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                                                                 </svg>
-                                                                <p className={`text-xs ${incoherent ? 'text-amber-700' : 'text-indigo-700'}`}>
+                                                                <p className={`text-xs ${incoherent ? 'text-amber-700' : 'text-cyan-800'}`}>
                                                                     {incoherent ? (
                                                                         <>Poids/dimensions ajustés : le format facturé sera <span className="font-semibold">{formatDeduit.nom}</span>, pas {formatChoisi.nom}.</>
                                                                     ) : (
@@ -2057,77 +2030,10 @@ const CreateExpeditionV2 = () => {
                                                         );
                                                     })()}
 
-                                                    {/* Photo du colis */}
-                                                    <div className="space-y-1.5">
-                                                        <label className="block text-xs font-semibold text-slate-600">Photo du colis</label>
-                                                        <div className="flex flex-col sm:flex-row gap-2">
-                                                        {/* Mobile : capture="environment" ouvre l'appareil photo natif. Ordinateur : capture
-                                                            est ignoré par le navigateur, on ouvre la webcam dans une fenêtre (CameraCapture). */}
-                                                        <label
-                                                            onClick={(e) => {
-                                                                if (!estEcranTactile() && navigator.mediaDevices?.getUserMedia) {
-                                                                    e.preventDefault();
-                                                                    setCameraColisIndex(index);
-                                                                }
-                                                            }}
-                                                            className="flex items-center justify-center gap-2 cursor-pointer p-3 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-colors sm:w-auto shrink-0">
-                                                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                            </svg>
-                                                            Prendre une photo
-                                                            <input
-                                                                type="file"
-                                                                accept="image/*"
-                                                                capture="environment"
-                                                                className="sr-only"
-                                                                onChange={(e) => { handleColisPhoto(index, e.target.files[0] || null); e.target.value = ''; }}
-                                                            />
-                                                        </label>
-                                                        <label className="flex-1 flex items-center gap-3 cursor-pointer p-3 rounded-lg border border-dashed border-slate-300 bg-white hover:bg-slate-50 transition-colors min-w-0">
-                                                            <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0">
-                                                                {colis.photo ? (
-                                                                    <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                                                                    </svg>
-                                                                ) : (
-                                                                    <svg className="w-4 h-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                                                                    </svg>
-                                                                )}
-                                                            </div>
-                                                            <div className="flex-1 min-w-0">
-                                                                {colis.photo ? (
-                                                                    <p className="text-xs font-medium text-indigo-700 truncate">{colis.photo.name}</p>
-                                                                ) : (
-                                                                    <p className="text-xs text-slate-500">Choisir dans la galerie <span className="text-slate-400">(optionnel)</span></p>
-                                                                )}
-                                                            </div>
-                                                            {colis.photo && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={(e) => { e.preventDefault(); handleColisChange(index, 'photo', null); }}
-                                                                    className="shrink-0 w-5 h-5 rounded-full bg-slate-200 hover:bg-red-100 flex items-center justify-center transition-colors"
-                                                                >
-                                                                    <svg className="w-3 h-3 text-slate-500 hover:text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                                                    </svg>
-                                                                </button>
-                                                            )}
-                                                            <input
-                                                                type="file"
-                                                                accept="image/jpeg,image/png,image/webp"
-                                                                className="sr-only"
-                                                                onChange={(e) => handleColisPhoto(index, e.target.files[0] || null)}
-                                                            />
-                                                        </label>
-                                                        </div>
-                                                    </div>
-
                                                     {/* Articles */}
                                                     <div className="space-y-2">
                                                         <div className="flex items-center justify-between">
-                                                            <label className="block text-xs font-semibold text-slate-600">
+                                                            <label className="block text-sm font-medium text-slate-700">
                                                                 Articles contenus <span className="text-amber-600">*</span>
                                                             </label>
                                                             {(!colis.articles || colis.articles.length === 0) && (
@@ -2167,35 +2073,100 @@ const CreateExpeditionV2 = () => {
                                                                 ))}
                                                             </div>
                                                         ) : (
-                                                            <p className="text-[11px] text-amber-600 mt-1">
+                                                            <p className="text-xs text-amber-600 mt-1">
                                                                 Ajoutez au moins un article pour pouvoir calculer le tarif.
                                                             </p>
                                                         )}
+                                                    </div>
+                                                    </div>
+
+                                                    {/* Photo du colis - colonne de droite sur desktop, bande en bas sur mobile */}
+                                                    <aside className="border-t lg:border-t-0 lg:border-l border-slate-200 bg-slate-50/70 p-4 sm:p-5 flex lg:flex-col items-center lg:items-stretch gap-3">
+                                                        <div className={`relative w-20 h-20 lg:w-full lg:h-auto lg:aspect-square shrink-0 rounded-xl border border-dashed ${colis.photo ? 'border-slate-300' : 'border-amber-400'} bg-white overflow-hidden flex items-center justify-center`}>
+                                                            {colis.photo ? (
+                                                                <>
+                                                                    <PhotoThumb file={colis.photo} />
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleColisChange(index, 'photo', null)}
+                                                                        title="Retirer la photo"
+                                                                        className="absolute top-1 right-1 w-6 h-6 rounded-full bg-white/90 shadow flex items-center justify-center text-slate-600 hover:text-red-600"
+                                                                    >
+                                                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                                                        </svg>
+                                                                    </button>
+                                                                </>
+                                                            ) : (
+                                                                <div className="flex flex-col items-center gap-1 text-slate-300">
+                                                                    <svg className="w-7 h-7 lg:w-10 lg:h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                                                    </svg>
+                                                                    <span className="hidden lg:block text-xs text-slate-400">Aucune photo</span>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                        <div className="flex-1 w-full min-w-0 space-y-2">
+                                                            <p className="text-sm font-medium text-slate-700">
+                                                                Photo <span className="text-amber-600">*</span>
+                                                            </p>
+                                                            {!colis.photo && (
+                                                                <p className="text-xs text-amber-600">Obligatoire pour continuer.</p>
+                                                            )}
+                                                            <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
+                                                                {/* Mobile : capture="environment" ouvre l'appareil photo natif. Ordinateur : capture
+                                                                    est ignoré par le navigateur, on ouvre la webcam dans une fenêtre (CameraCapture). */}
+                                                                <label
+                                                                    onClick={(e) => {
+                                                                        if (!estEcranTactile() && navigator.mediaDevices?.getUserMedia) {
+                                                                            e.preventDefault();
+                                                                            setCameraColisIndex(index);
+                                                                        }
+                                                                    }}
+                                                                    className="h-10 flex items-center justify-center gap-2 cursor-pointer rounded-lg bg-[#007a8a] hover:bg-[#005566] text-white text-sm font-medium transition-colors"
+                                                                >
+                                                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                                    </svg>
+                                                                    Appareil
+                                                                    <input
+                                                                        type="file"
+                                                                        accept="image/*"
+                                                                        capture="environment"
+                                                                        className="sr-only"
+                                                                        onChange={(e) => { handleColisPhoto(index, e.target.files[0] || null); e.target.value = ''; }}
+                                                                    />
+                                                                </label>
+                                                                <label className="h-10 flex items-center justify-center gap-2 cursor-pointer rounded-lg border border-slate-300 bg-white hover:border-[#007a8a] hover:text-[#007a8a] text-slate-700 text-sm font-medium transition-colors">
+                                                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                                                    </svg>
+                                                                    Galerie
+                                                                    <input
+                                                                        type="file"
+                                                                        accept="image/jpeg,image/png,image/webp"
+                                                                        className="sr-only"
+                                                                        onChange={(e) => { handleColisPhoto(index, e.target.files[0] || null); e.target.value = ''; }}
+                                                                    />
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    </aside>
                                                     </div>
                                                 </div>
                                             ))}
 
                                             <button
+                                                type="button"
                                                 onClick={addColis}
-                                                className="w-full py-2.5 border-2 border-dashed border-slate-300 rounded-lg text-sm font-semibold text-slate-600 hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50 transition-all flex items-center justify-center gap-2"
+                                                className="w-full h-12 border-y-2 sm:border-2 border-dashed border-slate-300 sm:rounded-2xl text-sm font-semibold text-slate-600 hover:border-[#007a8a] hover:text-[#007a8a] hover:bg-[#e6f6f8] transition-all flex items-center justify-center gap-2"
                                             >
                                                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                                                 </svg>
                                                 Ajouter un colis
                                             </button>
-
-                                            {/* Résumé */}
-                                            <div className="p-4 bg-indigo-50/50 rounded-lg border border-indigo-200">
-                                                <div className="flex items-center justify-between text-sm">
-                                                    <span className="font-semibold text-slate-700">Poids total :</span>
-                                                    <span className="font-bold text-indigo-700">{totalWeight.toFixed(2)} kg</span>
-                                                </div>
-                                                <div className="flex items-center justify-between text-sm mt-1">
-                                                    <span className="font-semibold text-slate-700">Frais d'emballage :</span>
-                                                    <span className="font-bold text-indigo-700">{totalEmballage.toLocaleString()} {getCurrencyLabel()}</span>
-                                                </div>
-                                            </div>
 
                                             {/* DHD Maritime : minimum 50 kg (règle appliquée aussi côté backend) */}
                                             {formData.type_expedition === 'GROUPAGE_DHD_MARITIME' && totalWeight < 50 && (
@@ -2204,24 +2175,43 @@ const CreateExpeditionV2 = () => {
                                                 </div>
                                             )}
 
-                                            {/* Bouton simuler */}
-                                            <div className="flex justify-between items-center pt-4 border-t border-slate-100">
+                                            {/* Récapitulatif + actions */}
+                                            <div className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 lg:sticky lg:bottom-4 z-10">
+                                                <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 sm:gap-8 flex-1 min-w-0">
+                                                    <div>
+                                                        <p className="text-xs text-slate-500">Colis</p>
+                                                        <p className="text-base font-semibold text-slate-900">{formData.colis.length}</p>
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-xs text-slate-500">Poids total</p>
+                                                        <p className="text-base font-semibold text-slate-900">{totalWeight.toFixed(2)} kg</p>
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <p className="text-xs text-slate-500">Emballage</p>
+                                                        <p className="text-base font-semibold text-orange-600 truncate">{totalEmballage.toLocaleString()} {getCurrencyLabel()}</p>
+                                                    </div>
+                                                </div>
+                                                <div className="grid grid-cols-[auto_1fr] sm:flex gap-2">
                                                 <button
+                                                    type="button"
                                                     onClick={() => setStep(1)}
-                                                    className="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-800 flex items-center gap-2"
+                                                    className="h-11 px-4 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                                                 >
                                                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                                                     </svg>
                                                     Retour
                                                 </button>
+                                                {/* Une fois le tarif calculé (et à jour), l'action suivante est dans le bloc tarif */}
+                                                {(!simulationResult || colisDirty) && (
                                                 <button
+                                                    type="button"
                                                     onClick={handleSimulate}
                                                     disabled={simulating || !formData.colis.every(isColisComplete)}
-                                                    className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 active:scale-95 ${
+                                                    className={`h-11 px-5 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 active:scale-95 ${
                                                         simulating || !formData.colis.every(isColisComplete)
                                                             ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                                                            : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm'
+                                                            : 'bg-[#007a8a] text-white hover:bg-[#005566] shadow-sm'
                                                     }`}
                                                 >
                                                     {simulating ? (
@@ -2234,10 +2224,13 @@ const CreateExpeditionV2 = () => {
                                                             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                                                             </svg>
-                                                            Calculer le tarif (Ctrl+S)
+                                                            {simulationResult ? 'Recalculer le tarif' : 'Calculer le tarif'}
+                                                            <kbd className="hidden lg:inline text-[11px] font-medium opacity-70">Ctrl+S</kbd>
                                                         </>
                                                     )}
                                                 </button>
+                                                )}
+                                                </div>
                                             </div>
                                         </div>
                                     </section>
@@ -2246,62 +2239,56 @@ const CreateExpeditionV2 = () => {
                                 {/* Panneau de tarification */}
                                 {simulationResult && (
                                     <div className="lg:col-span-1">
-                                        <div className="bg-gradient-to-br from-emerald-600 to-emerald-700 rounded-lg shadow-lg p-6 text-white sticky top-4">
-                                            <div className="flex items-center gap-2 mb-4">
-                                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                        <div className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm lg:sticky lg:top-4 overflow-hidden">
+                                            <div className="flex items-center gap-2 px-4 py-3 bg-[#e6f6f8] border-b border-[#007a8a]/15">
+                                                <svg className="w-5 h-5 text-[#007a8a]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                                                 </svg>
-                                                <h3 className="text-sm font-bold">Tarification calculée</h3>
+                                                <h3 className="text-sm font-semibold text-[#005566]">Tarif estimé</h3>
                                             </div>
-                                            {colisDirty && (
-                                                <div className="mb-4 p-3 bg-amber-100 border border-amber-300 rounded-lg flex items-start gap-2">
-                                                    <svg className="w-4 h-4 text-amber-700 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                                                    </svg>
-                                                    <p className="text-xs font-semibold text-amber-800">
-                                                        Les colis ont été modifiés depuis ce calcul. Le montant ci-dessous est obsolète — recalculez le tarif.
-                                                    </p>
-                                                </div>
-                                            )}
-                                            <div className="space-y-3">
-                                                <div className="flex justify-between items-center pb-3 border-b border-emerald-500/30">
-                                                    <span className="text-xs font-medium text-emerald-100">Frais d'expédition</span>
-                                                    <span className="text-lg font-bold">{parseFloat(simulationTarif?.montant_expedition || simulationResult?.total_price || 0).toLocaleString()} {getCurrencyLabel()}</span>
-                                                </div>
-                                                <div className="flex justify-between items-center">
-                                                    <span className="text-xs font-medium text-emerald-100">Frais d'emballage</span>
-                                                    <span className="text-sm font-bold">{totalEmballage.toLocaleString()} {getCurrencyLabel()}</span>
-                                                </div>
-                                                <div className="flex justify-between items-center pt-3 border-t border-emerald-500/30">
-                                                    <span className="text-sm font-bold">TOTAL</span>
-                                                    <span className="text-2xl font-bold">{(parseFloat(simulationTarif?.montant_expedition || simulationResult?.total_price || 0) + totalEmballage).toLocaleString()} {getCurrencyLabel()}</span>
-                                                </div>
+                                            <div className="p-4 space-y-3">
+                                                {colisDirty && (
+                                                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+                                                        Colis modifiés depuis ce calcul : le montant n'est plus à jour, recalculez le tarif.
+                                                    </div>
+                                                )}
+                                                <dl className={`space-y-2 text-sm ${colisDirty ? 'opacity-50' : ''}`}>
+                                                    <div className="flex justify-between gap-3">
+                                                        <dt className="text-slate-500">Frais d'expédition</dt>
+                                                        <dd className="font-medium text-slate-900 whitespace-nowrap">{parseFloat(simulationTarif?.montant_expedition || simulationResult?.total_price || 0).toLocaleString()} {getCurrencyLabel()}</dd>
+                                                    </div>
+                                                    <div className="flex justify-between gap-3">
+                                                        <dt className="text-slate-500">Frais d'emballage</dt>
+                                                        <dd className="font-medium text-slate-900 whitespace-nowrap">{totalEmballage.toLocaleString()} {getCurrencyLabel()}</dd>
+                                                    </div>
+                                                    <div className="flex justify-between items-baseline gap-3 pt-3 border-t border-slate-200">
+                                                        <dt className="font-semibold text-slate-900">Total</dt>
+                                                        <dd className="text-xl font-semibold text-orange-600 whitespace-nowrap">{(parseFloat(simulationTarif?.montant_expedition || simulationResult?.total_price || 0) + totalEmballage).toLocaleString()} {getCurrencyLabel()}</dd>
+                                                    </div>
+                                                </dl>
+                                                {!colisDirty && (
+                                                    <>
+                                                        {formData.colis.some(c => !c.photo) && (
+                                                            <p className="text-xs text-amber-700">Ajoutez la photo de chaque colis pour continuer.</p>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleNextStep}
+                                                            disabled={!canProceedToStep3()}
+                                                            className={`w-full h-11 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 ${
+                                                                canProceedToStep3()
+                                                                    ? 'bg-[#007a8a] text-white hover:bg-[#005566] shadow-sm'
+                                                                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                                            }`}
+                                                        >
+                                                            Suivant : Clients
+                                                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                                                            </svg>
+                                                        </button>
+                                                    </>
+                                                )}
                                             </div>
-                                            {colisDirty ? (
-                                                <button
-                                                    onClick={handleSimulate}
-                                                    disabled={simulating || !formData.colis.every(isColisComplete)}
-                                                    className="w-full mt-6 py-3 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 bg-white text-amber-700 hover:bg-amber-50 shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
-                                                >
-                                                    {simulating ? <Spinner size="sm" color="current" /> : null}
-                                                    Recalculer le tarif
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    onClick={handleNextStep}
-                                                    disabled={!canProceedToStep3()}
-                                                    className={`w-full mt-6 py-3 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 ${
-                                                        canProceedToStep3()
-                                                            ? 'bg-white text-emerald-700 hover:bg-emerald-50 shadow-sm'
-                                                            : 'bg-emerald-800/50 text-emerald-300 cursor-not-allowed'
-                                                    }`}
-                                                >
-                                                    Suivant : Identifier les clients
-                                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                                                    </svg>
-                                                </button>
-                                            )}
                                         </div>
                                     </div>
                                 )}
@@ -2311,32 +2298,37 @@ const CreateExpeditionV2 = () => {
 
                         {/* Étape 3: Identifier les clients avec inputs uniformisés */}
                         {step === 3 && (
-                            <section className="overflow-hidden">
-                                <div className="py-3 sm:py-4 flex items-center gap-3">
-                                    <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center flex-shrink-0">
-                                        <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <section>
+                                <div className="px-3 sm:px-0 py-3 sm:py-4 flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-xl bg-[#007a8a] flex items-center justify-center flex-shrink-0">
+                                        <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                                         </svg>
                                     </div>
                                     <div>
-                                        <h2 className="text-sm font-bold text-slate-800">Étape 3 — Clients</h2>
-                                        <p className="text-xs text-slate-400">Expéditeur et destinataire</p>
+                                        <h2 className="text-base sm:text-lg font-semibold text-slate-900">Étape 3 — Clients</h2>
+                                        <p className="text-sm text-slate-500">Expéditeur et destinataire</p>
                                     </div>
                                 </div>
-                                <div className="space-y-6">
+                                <div className="space-y-4">
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                                     {/* Expéditeur */}
-                                    <div className="space-y-4">
-                                        <div className="flex items-center gap-2">
-                                            <div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center">
-                                                <svg className="w-3.5 h-3.5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <div className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm">
+                                        <div className="flex items-center gap-3 px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200 sm:rounded-t-2xl">
+                                            <span className="w-9 h-9 rounded-lg bg-[#e6f6f8] text-[#007a8a] flex items-center justify-center shrink-0">
+                                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                                                 </svg>
+                                            </span>
+                                            <div className="min-w-0">
+                                                <h3 className="text-sm font-semibold text-slate-900">Expéditeur</h3>
+                                                <p className="text-xs text-slate-500">Client qui dépose les colis</p>
                                             </div>
-                                            <h3 className="text-sm font-bold text-slate-700">Expéditeur</h3>
                                         </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pl-0 sm:pl-8">
+                                        <div className="p-4 sm:p-5">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div className="space-y-1.5">
-                                                <label htmlFor="expediteur_nom_prenom" className="block text-xs font-semibold text-slate-600">
+                                                <label htmlFor="expediteur_nom_prenom" className="block text-sm font-medium text-slate-700">
                                                     Nom complet <span className="text-amber-600">*</span>
                                                 </label>
                                                 <input
@@ -2350,7 +2342,7 @@ const CreateExpeditionV2 = () => {
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label htmlFor="expediteur_telephone" className="block text-xs font-semibold text-slate-600">
+                                                <label htmlFor="expediteur_telephone" className="block text-sm font-medium text-slate-700">
                                                     Téléphone <span className="text-amber-600">*</span>
                                                 </label>
                                                 <input
@@ -2364,7 +2356,7 @@ const CreateExpeditionV2 = () => {
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label htmlFor="expediteur_email" className="block text-xs font-semibold text-slate-600">Email</label>
+                                                <label htmlFor="expediteur_email" className="block text-sm font-medium text-slate-700">Email</label>
                                                 <input
                                                     id="expediteur_email"
                                                     type="email"
@@ -2376,7 +2368,7 @@ const CreateExpeditionV2 = () => {
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label htmlFor="expediteur_adresse" className="block text-xs font-semibold text-slate-600">Adresse</label>
+                                                <label htmlFor="expediteur_adresse" className="block text-sm font-medium text-slate-700">Adresse <span className="text-amber-600">*</span></label>
                                                 <input
                                                     id="expediteur_adresse"
                                                     type="text"
@@ -2384,11 +2376,11 @@ const CreateExpeditionV2 = () => {
                                                     value={formData.expediteur_adresse}
                                                     onChange={handleInputChange}
                                                     placeholder="Ex: Cocody, Angré..."
-                                                    className={inputCls(formData.expediteur_adresse, false)}
+                                                    className={inputCls(formData.expediteur_adresse, true)}
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label htmlFor="expediteur_numero_piece_identite" className="block text-xs font-semibold text-slate-600">
+                                                <label htmlFor="expediteur_numero_piece_identite" className="block text-sm font-medium text-slate-700">
                                                     N° pièce d'identité <span className="text-amber-600">*</span>
                                                 </label>
                                                 <input
@@ -2402,7 +2394,7 @@ const CreateExpeditionV2 = () => {
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label htmlFor="expediteur_date_expiration_piece_identite" className="block text-xs font-semibold text-slate-600">
+                                                <label htmlFor="expediteur_date_expiration_piece_identite" className="block text-sm font-medium text-slate-700">
                                                     Expiration de la pièce <span className="text-amber-600">*</span>
                                                 </label>
                                                 <input
@@ -2415,33 +2407,44 @@ const CreateExpeditionV2 = () => {
                                                     className={inputCls(formData.expediteur_date_expiration_piece_identite, true)}
                                                 />
                                             </div>
+                                            {renderClientField('expediteur_whatsapp_number', 'WhatsApp', { type: 'tel', placeholder: '+2250700000000', hint: 'Format international, sans espaces' })}
+                                            {renderClientField('expediteur_societe', 'Société', { placeholder: 'Ex: Ets Kouassi' })}
+                                            {renderClientField('expediteur_quartier', 'Quartier', { placeholder: 'Ex: Angré 8e tranche' })}
+                                            {renderClientField('expediteur_code_postal', 'Code postal', { placeholder: 'Ex: 01 BP 1234' })}
                                         </div>
-                                        <button
-                                            type="button"
-                                            onClick={handleCopySenderToRecipient}
-                                            disabled={!formData.expediteur_nom_prenom && !formData.expediteur_telephone}
-                                            className="ml-0 sm:ml-8 text-xs font-semibold text-indigo-600 hover:text-indigo-800 disabled:text-slate-300 disabled:cursor-not-allowed flex items-center gap-1.5"
-                                        >
-                                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                            </svg>
-                                            Copier vers le destinataire
-                                        </button>
+                                        </div>
                                     </div>
 
                                     {/* Destinataire */}
-                                    <div className="space-y-4 pt-4 border-t border-slate-200">
-                                        <div className="flex items-center gap-2">
-                                            <div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center">
-                                                <svg className="w-3.5 h-3.5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                                    <div className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm">
+                                        <div className="flex items-center gap-3 px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200 sm:rounded-t-2xl">
+                                            <span className="w-9 h-9 rounded-lg bg-[#e6f6f8] text-[#007a8a] flex items-center justify-center shrink-0">
+                                                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a2 2 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                                                 </svg>
+                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <h3 className="text-sm font-semibold text-slate-900">Destinataire</h3>
+                                                <p className="text-xs text-slate-500 truncate">Reçoit les colis à {formData.destinataire_ville || 'destination'}</p>
                                             </div>
-                                            <h3 className="text-sm font-bold text-slate-700">Destinataire</h3>
+                                            <button
+                                                type="button"
+                                                onClick={handleCopySenderToRecipient}
+                                                disabled={!formData.expediteur_nom_prenom && !formData.expediteur_telephone}
+                                                title="Reprendre les informations de l'expéditeur"
+                                                className="h-9 px-2.5 rounded-lg text-sm font-medium text-[#007a8a] hover:bg-white border border-transparent hover:border-slate-200 disabled:text-slate-300 disabled:hover:bg-transparent disabled:hover:border-transparent disabled:cursor-not-allowed flex items-center gap-1.5 shrink-0"
+                                            >
+                                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                                </svg>
+                                                <span className="hidden sm:inline">Même que l'expéditeur</span>
+                                            </button>
                                         </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pl-0 sm:pl-8">
+                                        <div className="p-4 sm:p-5">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                             <div className="space-y-1.5">
-                                                <label htmlFor="destinataire_nom_prenom" className="block text-xs font-semibold text-slate-600">
+                                                <label htmlFor="destinataire_nom_prenom" className="block text-sm font-medium text-slate-700">
                                                     Nom complet <span className="text-amber-600">*</span>
                                                 </label>
                                                 <input
@@ -2455,7 +2458,7 @@ const CreateExpeditionV2 = () => {
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label htmlFor="destinataire_telephone" className="block text-xs font-semibold text-slate-600">
+                                                <label htmlFor="destinataire_telephone" className="block text-sm font-medium text-slate-700">
                                                     Téléphone <span className="text-amber-600">*</span>
                                                 </label>
                                                 <input
@@ -2469,7 +2472,7 @@ const CreateExpeditionV2 = () => {
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label htmlFor="destinataire_email" className="block text-xs font-semibold text-slate-600">Email</label>
+                                                <label htmlFor="destinataire_email" className="block text-sm font-medium text-slate-700">Email</label>
                                                 <input
                                                     id="destinataire_email"
                                                     type="email"
@@ -2481,7 +2484,7 @@ const CreateExpeditionV2 = () => {
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label htmlFor="destinataire_adresse" className="block text-xs font-semibold text-slate-600">Adresse</label>
+                                                <label htmlFor="destinataire_adresse" className="block text-sm font-medium text-slate-700">Adresse <span className="text-amber-600">*</span></label>
                                                 <input
                                                     id="destinataire_adresse"
                                                     type="text"
@@ -2489,11 +2492,11 @@ const CreateExpeditionV2 = () => {
                                                     value={formData.destinataire_adresse}
                                                     onChange={handleInputChange}
                                                     placeholder="Ex: 12 rue de la Paix..."
-                                                    className={inputCls(formData.destinataire_adresse, false)}
+                                                    className={inputCls(formData.destinataire_adresse, true)}
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <label htmlFor="destinataire_code_postal" className="block text-xs font-semibold text-slate-600">Code postal</label>
+                                                <label htmlFor="destinataire_code_postal" className="block text-sm font-medium text-slate-700">Code postal</label>
                                                 <input
                                                     id="destinataire_code_postal"
                                                     type="text"
@@ -2504,35 +2507,62 @@ const CreateExpeditionV2 = () => {
                                                     className={inputCls(formData.destinataire_code_postal, false)}
                                                 />
                                             </div>
+                                            {renderClientField('destinataire_whatsapp_number', 'WhatsApp', { type: 'tel', placeholder: '+33600000000', hint: 'Format international, sans espaces' })}
+                                            {renderClientField('destinataire_societe', 'Société', { placeholder: 'Ex: SARL Dupont' })}
+                                            {renderClientField('destinataire_quartier', 'Quartier', { placeholder: 'Ex: Plateau' })}
+                                            {renderClientField('destinataire_etat', 'État / Région', { placeholder: 'Ex: Île-de-France' })}
+                                        </div>
                                         </div>
                                     </div>
+                                </div>
 
-                                    {/* Boutons navigation */}
-                                    <div className="flex justify-between items-center pt-4 border-t border-slate-100">
-                                        <button
-                                            onClick={() => setStep(2)}
-                                            className="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-800 flex items-center gap-2"
-                                        >
-                                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                                            </svg>
-                                            Retour
-                                        </button>
-                                        <button
-                                            onClick={handleNextStep}
-                                            disabled={!canProceedToStep4()}
-                                            className={`px-6 py-2.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 active:scale-95 ${
-                                                canProceedToStep4()
-                                                    ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm'
-                                                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                                            }`}
-                                        >
-                                            Suivant : Encaisser et valider
-                                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                                            </svg>
-                                        </button>
-                                    </div>
+                                    {/* Navigation */}
+                                    {(() => {
+                                        const manquants = [
+                                            !formData.expediteur_nom_prenom && "nom de l'expéditeur",
+                                            !formData.expediteur_telephone && "téléphone de l'expéditeur",
+                                            !formData.expediteur_adresse?.trim() && "adresse de l'expéditeur",
+                                            !formData.expediteur_numero_piece_identite && "n° de pièce",
+                                            !formData.expediteur_date_expiration_piece_identite && "expiration de la pièce",
+                                            !formData.destinataire_nom_prenom && "nom du destinataire",
+                                            !formData.destinataire_telephone && "téléphone du destinataire",
+                                            !formData.destinataire_adresse?.trim() && "adresse du destinataire",
+                                        ].filter(Boolean);
+                                        return (
+                                            <div className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 lg:sticky lg:bottom-4 z-10">
+                                                <p className={`flex-1 text-sm ${manquants.length ? 'text-amber-700' : 'text-emerald-700'}`}>
+                                                    {manquants.length ? `À compléter : ${manquants.join(', ')}` : 'Clients identifiés'}
+                                                </p>
+                                                <div className="grid grid-cols-[auto_1fr] sm:flex gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setStep(2)}
+                                                        className="h-11 px-4 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                                    >
+                                                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                                                        </svg>
+                                                        Retour
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleNextStep}
+                                                        disabled={!canProceedToStep4()}
+                                                        className={`h-11 px-5 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 active:scale-95 ${
+                                                            canProceedToStep4()
+                                                                ? 'bg-[#007a8a] text-white hover:bg-[#005566] shadow-sm'
+                                                                : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                                        }`}
+                                                    >
+                                                        Suivant : Paiement
+                                                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                                                        </svg>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
                                 </div>
                             </section>
                         )}
@@ -2543,90 +2573,108 @@ const CreateExpeditionV2 = () => {
                             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
                                 <div className="lg:col-span-2">
                                     <section className="overflow-hidden">
-                                        <div className="py-3 sm:py-4 flex items-center gap-3">
-                                            <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center flex-shrink-0">
-                                                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <div className="px-3 sm:px-0 py-3 sm:py-4 flex items-center gap-3">
+                                            <div className="w-10 h-10 rounded-xl bg-[#007a8a] flex items-center justify-center flex-shrink-0">
+                                                <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
                                                 </svg>
                                             </div>
                                             <div>
-                                                <h2 className="text-sm font-bold text-slate-800">Étape 4 — Paiement</h2>
-                                                <p className="text-xs text-slate-400">Mode de paiement et finalisation</p>
+                                                <h2 className="text-base sm:text-lg font-semibold text-slate-900">Étape 4 — Paiement</h2>
+                                                <p className="text-sm text-slate-500">Mode de paiement et finalisation</p>
                                             </div>
                                         </div>
-                                        <div className="space-y-6">
+                                        <div className="space-y-4">
                                             {/* Récapitulatif de l'expédition */}
-                                            <div className="p-4 bg-slate-50 rounded-lg border border-slate-200 space-y-3">
-                                                <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">Récapitulatif</h3>
-                                                <div className="grid grid-cols-2 gap-3 text-xs">
-                                                    <div>
-                                                        <span className="text-slate-500 font-medium">Type :</span>
-                                                        <span className="ml-2 font-semibold text-slate-800">
-                                                            {formData.type_expedition === 'SIMPLE' ? 'LD' : formData.type_expedition.replace('GROUPAGE_', '').replace('_', ' ')}
-                                                        </span>
+                                            <div className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm">
+                                                <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200 sm:rounded-t-2xl">
+                                                    <h3 className="text-sm font-semibold text-slate-900">Récapitulatif</h3>
+                                                    <span className="px-2.5 py-1 rounded-lg bg-[#e6f6f8] text-xs font-medium text-[#005566] truncate">
+                                                        {TYPE_EXPEDITION_OPTIONS.find(t => t.value === formData.type_expedition)?.label || formData.type_expedition}
+                                                    </span>
+                                                </div>
+                                                <div className="p-4 sm:p-5 space-y-4">
+                                                    {/* Trajet */}
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="text-xs text-slate-500">Départ</p>
+                                                            <p className="text-sm font-semibold text-slate-900 uppercase break-words">{formData.expediteur_ville || '—'}</p>
+                                                        </div>
+                                                        <div className="flex items-center gap-1 text-[#007a8a] shrink-0">
+                                                            <span className="w-8 sm:w-16 border-t-2 border-dashed border-[#007a8a]/40" />
+                                                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                                                            </svg>
+                                                        </div>
+                                                        <div className="min-w-0 flex-1 text-right">
+                                                            <p className="text-xs text-slate-500">Arrivée</p>
+                                                            <p className="text-sm font-semibold text-slate-900 uppercase break-words">{formData.destinataire_ville || '—'}</p>
+                                                        </div>
                                                     </div>
-                                                    <div>
-                                                        <span className="text-slate-500 font-medium">Trajet :</span>
-                                                        <span className="ml-2 font-semibold text-slate-800">
-                                                            {formData.expediteur_ville} → {formData.destinataire_ville}
-                                                        </span>
+                                                    {/* Chiffres */}
+                                                    <div className="grid grid-cols-3 gap-2 py-3 border-y border-slate-100">
+                                                        <div>
+                                                            <p className="text-xs text-slate-500">Colis</p>
+                                                            <p className="text-sm font-semibold text-slate-900">{formData.colis.length}</p>
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-xs text-slate-500">Poids total</p>
+                                                            <p className="text-sm font-semibold text-slate-900">{totalWeight.toFixed(2)} kg</p>
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-xs text-slate-500">Articles</p>
+                                                            <p className="text-sm font-semibold text-slate-900">{formData.colis.reduce((n, c) => n + (c.articles?.length || 0), 0)}</p>
+                                                        </div>
                                                     </div>
-                                                    <div>
-                                                        <span className="text-slate-500 font-medium">Colis :</span>
-                                                        <span className="ml-2 font-semibold text-slate-800">{formData.colis.length} colis</span>
-                                                    </div>
-                                                    <div>
-                                                        <span className="text-slate-500 font-medium">Poids total :</span>
-                                                        <span className="ml-2 font-semibold text-slate-800">{totalWeight.toFixed(2)} kg</span>
-                                                    </div>
-                                                    <div className="col-span-2">
-                                                        <span className="text-slate-500 font-medium">Expéditeur :</span>
-                                                        <span className="ml-2 font-semibold text-slate-800">
-                                                            {formData.expediteur_nom_prenom} ({formData.expediteur_telephone})
-                                                        </span>
-                                                    </div>
-                                                    <div className="col-span-2">
-                                                        <span className="text-slate-500 font-medium">Destinataire :</span>
-                                                        <span className="ml-2 font-semibold text-slate-800">
-                                                            {formData.destinataire_nom_prenom} ({formData.destinataire_telephone})
-                                                        </span>
+                                                    {/* Clients */}
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                        {[
+                                                            { titre: 'Expéditeur', nom: formData.expediteur_nom_prenom, tel: formData.expediteur_telephone },
+                                                            { titre: 'Destinataire', nom: formData.destinataire_nom_prenom, tel: formData.destinataire_telephone },
+                                                        ].map(p => (
+                                                            <div key={p.titre} className="p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0">
+                                                                <p className="text-xs text-slate-500">{p.titre}</p>
+                                                                <p className="text-sm font-semibold text-slate-900 break-words">{p.nom || '—'}</p>
+                                                                <p className="text-sm text-slate-600">{p.tel || '—'}</p>
+                                                            </div>
+                                                        ))}
                                                     </div>
                                                 </div>
                                             </div>
 
                                             {/* Options de service — masquées pour LD (SIMPLE) */}
-                                            {formData.type_expedition !== 'SIMPLE' && <div className="space-y-3">
-                                                <h3 className="text-sm font-bold text-slate-700">Options de service</h3>
+                                            {formData.type_expedition !== 'SIMPLE' && <div className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm p-4 sm:p-5 space-y-3">
+                                                <h3 className="text-sm font-semibold text-slate-900">Options de service</h3>
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                     {/* Livraison à domicile */}
                                                     <button
                                                         type="button"
                                                         onClick={() => setFormData(prev => ({ ...prev, is_livraison_domicile: !prev.is_livraison_domicile }))}
                                                         aria-pressed={formData.is_livraison_domicile}
-                                                        className={`flex items-center gap-3 p-3.5 rounded-lg border-2 text-left transition-all ${
+                                                        className={`flex items-center gap-3 p-3 rounded-xl border text-left transition-all ${
                                                             formData.is_livraison_domicile
-                                                                ? 'border-indigo-500 bg-indigo-50'
+                                                                ? 'border-cyan-600 bg-cyan-50'
                                                                 : 'border-slate-200 bg-white hover:border-slate-300'
                                                         }`}
                                                     >
                                                         <div className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                                                            formData.is_livraison_domicile ? 'bg-indigo-100' : 'bg-slate-100'
+                                                            formData.is_livraison_domicile ? 'bg-cyan-100' : 'bg-slate-100'
                                                         }`}>
-                                                            <svg className={`w-5 h-5 ${formData.is_livraison_domicile ? 'text-indigo-600' : 'text-slate-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                            <svg className={`w-5 h-5 ${formData.is_livraison_domicile ? 'text-cyan-700' : 'text-slate-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
                                                             </svg>
                                                         </div>
                                                         <div className="flex-1 min-w-0">
-                                                            <p className={`text-xs font-semibold ${formData.is_livraison_domicile ? 'text-indigo-700' : 'text-slate-600'}`}>
+                                                            <p className={`text-sm font-medium ${formData.is_livraison_domicile ? 'text-cyan-800' : 'text-slate-600'}`}>
                                                                 Livraison à domicile
                                                             </p>
-                                                            <p className="text-[11px] text-slate-400 mt-0.5">
+                                                            <p className="text-xs text-slate-500 mt-0.5">
                                                                 {formData.is_livraison_domicile ? 'Activée' : 'Désactivée'}
                                                             </p>
                                                         </div>
                                                         <div className={`w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${
                                                             formData.is_livraison_domicile
-                                                                ? 'border-indigo-500 bg-indigo-500'
+                                                                ? 'border-cyan-600 bg-cyan-600'
                                                                 : 'border-slate-300'
                                                         }`}>
                                                             {formData.is_livraison_domicile && (
@@ -2646,7 +2694,7 @@ const CreateExpeditionV2 = () => {
                                                             statut_paiement: !prev.is_paiement_credit ? 'en_attente' : 'paye'
                                                         }))}
                                                         aria-pressed={formData.is_paiement_credit}
-                                                        className={`flex items-center gap-3 p-3.5 rounded-lg border-2 text-left transition-all ${
+                                                        className={`flex items-center gap-3 p-3 rounded-xl border text-left transition-all ${
                                                             formData.is_paiement_credit
                                                                 ? 'border-amber-500 bg-amber-50'
                                                                 : 'border-slate-200 bg-white hover:border-slate-300'
@@ -2660,10 +2708,10 @@ const CreateExpeditionV2 = () => {
                                                             </svg>
                                                         </div>
                                                         <div className="flex-1 min-w-0">
-                                                            <p className={`text-xs font-semibold ${formData.is_paiement_credit ? 'text-amber-700' : 'text-slate-600'}`}>
+                                                            <p className={`text-sm font-medium ${formData.is_paiement_credit ? 'text-amber-700' : 'text-slate-600'}`}>
                                                                 Paiement à crédit
                                                             </p>
-                                                            <p className="text-[11px] text-slate-400 mt-0.5">
+                                                            <p className="text-xs text-slate-500 mt-0.5">
                                                                 {formData.is_paiement_credit ? 'Sans encaissement immédiat' : 'Paiement immédiat'}
                                                             </p>
                                                         </div>
@@ -2684,27 +2732,27 @@ const CreateExpeditionV2 = () => {
 
                                             {/* Mode de paiement */}
                                             {!formData.is_paiement_credit && (
-                                                <div className="space-y-4">
-                                                    <h3 className="text-sm font-bold text-slate-700">Mode de paiement</h3>
-                                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                                <div className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm p-4 sm:p-5 space-y-3">
+                                                    <h3 className="text-sm font-semibold text-slate-900">Mode de paiement</h3>
+                                                    <div className="grid grid-cols-3 gap-2 sm:gap-3">
                                                         <button
                                                             onClick={() => setPaymentMethod('cash')}
                                                             aria-pressed={paymentMethod === 'cash'}
-                                                            className={`p-4 rounded-lg border-2 transition-all ${
+                                                            className={`p-3 rounded-xl border transition-all active:scale-95 ${
                                                                 paymentMethod === 'cash'
-                                                                    ? 'border-emerald-500 bg-emerald-50'
+                                                                    ? 'border-cyan-600 bg-cyan-50'
                                                                     : 'border-slate-200 hover:border-slate-300'
                                                             }`}
                                                         >
                                                             <div className="flex flex-col items-center gap-2">
                                                                 <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                                                                    paymentMethod === 'cash' ? 'bg-emerald-100' : 'bg-slate-100'
+                                                                    paymentMethod === 'cash' ? 'bg-cyan-100' : 'bg-slate-100'
                                                                 }`}>
-                                                                    <svg className={`w-5 h-5 ${paymentMethod === 'cash' ? 'text-emerald-600' : 'text-slate-500'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                    <svg className={`w-5 h-5 ${paymentMethod === 'cash' ? 'text-cyan-700' : 'text-slate-500'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
                                                                     </svg>
                                                                 </div>
-                                                                <span className={`text-xs font-semibold ${paymentMethod === 'cash' ? 'text-emerald-700' : 'text-slate-600'}`}>
+                                                                <span className={`text-xs sm:text-sm font-medium text-center leading-tight ${paymentMethod === 'cash' ? 'text-cyan-800' : 'text-slate-600'}`}>
                                                                     Espèces
                                                                 </span>
                                                             </div>
@@ -2712,21 +2760,21 @@ const CreateExpeditionV2 = () => {
                                                         <button
                                                             onClick={() => setPaymentMethod('mobile_money')}
                                                             aria-pressed={paymentMethod === 'mobile_money'}
-                                                            className={`p-4 rounded-lg border-2 transition-all active:scale-95 ${
+                                                            className={`p-3 rounded-xl border transition-all active:scale-95 ${
                                                                 paymentMethod === 'mobile_money'
-                                                                    ? 'border-indigo-500 bg-indigo-50'
+                                                                    ? 'border-cyan-600 bg-cyan-50'
                                                                     : 'border-slate-200 hover:border-slate-300'
                                                             }`}
                                                         >
                                                             <div className="flex flex-col items-center gap-2">
                                                                 <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                                                                    paymentMethod === 'mobile_money' ? 'bg-indigo-100' : 'bg-slate-100'
+                                                                    paymentMethod === 'mobile_money' ? 'bg-cyan-100' : 'bg-slate-100'
                                                                 }`}>
-                                                                    <svg className={`w-5 h-5 ${paymentMethod === 'mobile_money' ? 'text-indigo-600' : 'text-slate-500'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                    <svg className={`w-5 h-5 ${paymentMethod === 'mobile_money' ? 'text-cyan-700' : 'text-slate-500'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
                                                                     </svg>
                                                                 </div>
-                                                                <span className={`text-xs font-semibold ${paymentMethod === 'mobile_money' ? 'text-indigo-700' : 'text-slate-600'}`}>
+                                                                <span className={`text-xs sm:text-sm font-medium text-center leading-tight ${paymentMethod === 'mobile_money' ? 'text-cyan-800' : 'text-slate-600'}`}>
                                                                     Mobile Money
                                                                 </span>
                                                             </div>
@@ -2734,21 +2782,21 @@ const CreateExpeditionV2 = () => {
                                                         <button
                                                             onClick={() => setPaymentMethod('bank_transfer')}
                                                             aria-pressed={paymentMethod === 'bank_transfer'}
-                                                            className={`p-4 rounded-lg border-2 transition-all active:scale-95 ${
+                                                            className={`p-3 rounded-xl border transition-all active:scale-95 ${
                                                                 paymentMethod === 'bank_transfer'
-                                                                    ? 'border-indigo-500 bg-indigo-50'
+                                                                    ? 'border-cyan-600 bg-cyan-50'
                                                                     : 'border-slate-200 hover:border-slate-300'
                                                             }`}
                                                         >
                                                             <div className="flex flex-col items-center gap-2">
                                                                 <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                                                                    paymentMethod === 'bank_transfer' ? 'bg-indigo-100' : 'bg-slate-100'
+                                                                    paymentMethod === 'bank_transfer' ? 'bg-cyan-100' : 'bg-slate-100'
                                                                 }`}>
-                                                                    <svg className={`w-5 h-5 ${paymentMethod === 'bank_transfer' ? 'text-indigo-600' : 'text-slate-500'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                                    <svg className={`w-5 h-5 ${paymentMethod === 'bank_transfer' ? 'text-cyan-700' : 'text-slate-500'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                                                                     </svg>
                                                                 </div>
-                                                                <span className={`text-xs font-semibold ${paymentMethod === 'bank_transfer' ? 'text-indigo-700' : 'text-slate-600'}`}>
+                                                                <span className={`text-xs sm:text-sm font-medium text-center leading-tight ${paymentMethod === 'bank_transfer' ? 'text-cyan-800' : 'text-slate-600'}`}>
                                                                     Virement
                                                                 </span>
                                                             </div>
@@ -2758,7 +2806,7 @@ const CreateExpeditionV2 = () => {
                                                     {/* Référence pour Mobile Money */}
                                                     {paymentMethod === 'mobile_money' && (
                                                         <div className="space-y-1.5">
-                                                            <label htmlFor="payment_reference" className="block text-xs font-semibold text-slate-600">
+                                                            <label htmlFor="payment_reference" className="block text-sm font-medium text-slate-700">
                                                                 Référence de transaction
                                                             </label>
                                                             <input
@@ -2780,17 +2828,65 @@ const CreateExpeditionV2 = () => {
                                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                                                     </svg>
                                                     <div>
-                                                        <p className="text-xs font-bold text-amber-800">Paiement à crédit</p>
-                                                        <p className="text-xs text-amber-700 mt-1">Cette expédition sera enregistrée sans encaissement immédiat.</p>
+                                                        <p className="text-sm font-semibold text-amber-800">Paiement à crédit</p>
+                                                        <p className="text-sm text-amber-700 mt-0.5">Cette expédition sera enregistrée sans encaissement immédiat.</p>
                                                     </div>
                                                 </div>
                                             )}
 
-                                            {/* Boutons navigation */}
-                                            <div className="flex justify-between items-center pt-4 border-t border-slate-100">
+                                            {/* Retour (la validation est dans le bloc montant) */}
+                                            <div className="hidden lg:flex">
                                                 <button
+                                                    type="button"
                                                     onClick={() => setStep(3)}
-                                                    className="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-800 flex items-center gap-2"
+                                                    className="h-11 px-4 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                                >
+                                                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                                                    </svg>
+                                                    Retour
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </section>
+                                </div>
+
+                                {/* Bloc montant + validation */}
+                                <div className="lg:col-span-1 lg:pt-[72px]">
+                                    <div className="bg-white border-y sm:border border-slate-200 sm:rounded-2xl shadow-sm lg:sticky lg:top-4">
+                                        <div className="flex items-center gap-2 px-4 py-3 bg-[#e6f6f8] border-b border-[#007a8a]/15 sm:rounded-t-2xl">
+                                            <svg className="w-5 h-5 text-[#007a8a]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                                            </svg>
+                                            <h3 className="text-sm font-semibold text-[#005566]">
+                                                {formData.is_paiement_credit ? 'Montant à crédit' : 'Montant à encaisser'}
+                                            </h3>
+                                        </div>
+                                        <div className="p-4 space-y-3">
+                                            <dl className="space-y-2 text-sm">
+                                                <div className="flex justify-between gap-3">
+                                                    <dt className="text-slate-500">Frais d'expédition</dt>
+                                                    <dd className="font-medium text-slate-900 whitespace-nowrap">{parseFloat(simulationTarif?.montant_expedition || simulationResult?.total_price || 0).toLocaleString()} {getCurrencyLabel()}</dd>
+                                                </div>
+                                                <div className="flex justify-between gap-3">
+                                                    <dt className="text-slate-500">Frais d'emballage</dt>
+                                                    <dd className="font-medium text-slate-900 whitespace-nowrap">{totalEmballage.toLocaleString()} {getCurrencyLabel()}</dd>
+                                                </div>
+                                                <div className="flex justify-between items-baseline gap-3 pt-3 border-t border-slate-200">
+                                                    <dt className="font-semibold text-slate-900">Total</dt>
+                                                    <dd className="text-xl font-semibold text-orange-600 whitespace-nowrap">{(parseFloat(simulationTarif?.montant_expedition || simulationResult?.total_price || 0) + totalEmballage).toLocaleString()} {getCurrencyLabel()}</dd>
+                                                </div>
+                                            </dl>
+                                            <p className="text-xs text-slate-500">
+                                                {formData.is_paiement_credit
+                                                    ? 'Aucun encaissement maintenant'
+                                                    : `Paiement par ${paymentMethod === 'cash' ? 'espèces' : paymentMethod === 'mobile_money' ? 'Mobile Money' : 'virement'}`}
+                                            </p>
+                                            <div className="grid grid-cols-[auto_1fr] lg:grid-cols-1 gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setStep(3)}
+                                                    className="lg:hidden h-11 px-4 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                                                 >
                                                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -2798,12 +2894,13 @@ const CreateExpeditionV2 = () => {
                                                     Retour
                                                 </button>
                                                 <button
+                                                    type="button"
                                                     onClick={() => setShowSubmitConfirm(true)}
                                                     disabled={status === 'loading'}
-                                                    className={`px-8 py-3 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${
+                                                    className={`h-11 px-4 rounded-lg text-sm font-semibold transition-all flex items-center justify-center gap-2 ${
                                                         status === 'loading'
                                                             ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                                                            : 'bg-gradient-to-r from-emerald-600 to-emerald-700 text-white hover:from-emerald-700 hover:to-emerald-800 shadow-lg'
+                                                            : 'bg-[#007a8a] text-white hover:bg-[#005566] shadow-sm'
                                                     }`}
                                                 >
                                                     {status === 'loading' ? (
@@ -2816,53 +2913,13 @@ const CreateExpeditionV2 = () => {
                                                             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                                                             </svg>
-                                                            Valider l'expédition (Ctrl+Enter)
+                                                            Valider l'expédition
+                                                            <kbd className="hidden lg:inline text-[11px] font-medium opacity-70">Ctrl+Entrée</kbd>
                                                         </>
                                                     )}
                                                 </button>
                                             </div>
                                         </div>
-                                    </section>
-                                </div>
-
-                                {/* Panneau récapitulatif du montant */}
-                                <div className="lg:col-span-1">
-                                    <div className="bg-gradient-to-br from-slate-800 to-slate-900 rounded-lg shadow-lg p-6 text-white sticky top-4">
-                                        <div className="flex items-center gap-2 mb-4">
-                                            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                                            </svg>
-                                            <h3 className="text-sm font-bold">Montant à encaisser</h3>
-                                        </div>
-                                        <div className="space-y-3">
-                                            <div className="flex justify-between items-center pb-3 border-b border-slate-700">
-                                                <span className="text-xs font-medium text-slate-300">Frais d'expédition</span>
-                                                <span className="text-lg font-bold">{parseFloat(simulationTarif?.montant_expedition || simulationResult?.total_price || 0).toLocaleString()} {getCurrencyLabel()}</span>
-                                            </div>
-                                            <div className="flex justify-between items-center">
-                                                <span className="text-xs font-medium text-slate-300">Frais d'emballage</span>
-                                                <span className="text-sm font-bold">{totalEmballage.toLocaleString()} {getCurrencyLabel()}</span>
-                                            </div>
-                                            <div className="flex justify-between items-center pt-3 border-t border-slate-700">
-                                                <span className="text-sm font-bold">TOTAL</span>
-                                                <span className="text-3xl font-bold text-emerald-400">{(parseFloat(simulationTarif?.montant_expedition || simulationResult?.total_price || 0) + totalEmballage).toLocaleString()}</span>
-                                            </div>
-                                            <div className="text-right">
-                                                <span className="text-xs text-slate-400">{getCurrencyLabel()}</span>
-                                            </div>
-                                        </div>
-                                        {!formData.is_paiement_credit && (
-                                            <div className="mt-6 p-3 bg-slate-700/50 rounded-lg">
-                                                <div className="flex items-center gap-2 text-xs">
-                                                    <svg className="w-4 h-4 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                                    </svg>
-                                                    <span className="text-slate-300 font-medium">
-                                                        Paiement par {paymentMethod === 'cash' ? 'espèces' : paymentMethod === 'mobile_money' ? 'Mobile Money' : 'virement'}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        )}
                                     </div>
                                 </div>
                             </div>

@@ -100,13 +100,14 @@ const SearchableDropdown = ({ options = [], onSelect, onChange, value, placehold
                 disabled={disabled}
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}
-                className={`w-full flex items-center justify-between px-3 bg-white border border-slate-300 rounded-lg font-semibold text-slate-700 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-slate-500 transition-colors disabled:bg-slate-50 disabled:text-slate-900 disabled:cursor-default disabled:hover:border-slate-300 ${buttonClassName}`}
+                className={`w-full flex items-center justify-between gap-2 px-3 bg-white border border-slate-300 rounded-lg font-semibold text-slate-700 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-500 focus:border-slate-500 transition-colors disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-default disabled:hover:border-slate-300 ${buttonClassName}`}
             >
-                <span className={selectedLabel ? "text-slate-700 truncate" : "text-slate-500"}>
+                {/* Une seule ligne, alignée à gauche : un libellé long est tronqué au lieu de passer à la ligne */}
+                <span className={`min-w-0 flex-1 text-left truncate ${selectedLabel ? "text-slate-700" : disabled ? "text-slate-400" : "text-slate-500"}`}>
                     {selectedLabel ?? placeholder}
                 </span>
                 {!disabled && (
-                    <ChevronDownIcon className={`w-4 h-4 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                    <ChevronDownIcon className={`w-4 h-4 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                 )}
             </button>
 

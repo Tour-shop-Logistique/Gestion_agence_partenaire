@@ -60,7 +60,6 @@ import Messages from "./pages/Messages";
 import ToastManager from "./components/ToastManager";
 import FraisDecisionModal from "./components/transaction/FraisDecisionModal";
 import DashboardLayout from "./components/DashboardLayout";
-import WebSocketDebugPanel from "./components/WebSocketDebugPanel";
 
 // Composant pour gérer la redirection automatique
 const AutoRedirect = ({ children }) => {
@@ -410,8 +409,6 @@ function AppContent() {
           onClose={() => dispatch(fraisDecisionResolved(pendingFraisDecisions[0].id))}
         />
       )}
-      {/* Debug Panel WebSocket (DEV ONLY - Ctrl+Shift+D pour ouvrir) */}
-      {import.meta.env.DEV && <WebSocketDebugPanel />}
       <Routes>
         {/* Routes publiques */}
         <Route
