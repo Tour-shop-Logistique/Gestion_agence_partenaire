@@ -30,15 +30,11 @@ import {
   PlusIcon,
   XMarkIcon,
   ArrowTrendingUpIcon,
-  ArrowTrendingDownIcon,
   DocumentArrowDownIcon,
   TableCellsIcon,
   CreditCardIcon,
   ClockIcon,
   CheckCircleIcon,
-  ExclamationTriangleIcon,
-  BellAlertIcon,
-  InformationCircleIcon,
   CalculatorIcon,
   ScaleIcon,
   ChevronDownIcon
@@ -141,6 +137,8 @@ const TransactionsPro = () => {
   };
 
   // Formattage
+  const filterSelectCls = 'w-full lg:w-auto min-w-0 h-10 lg:h-9 px-3 bg-white border border-slate-200 rounded-lg text-sm lg:text-xs font-medium text-slate-700 focus:outline-none focus:border-[#007a8a]';
+
   const formatCurrency = (amount) => new Intl.NumberFormat('fr-FR').format(amount || 0);
   
   const formatDate = (dateString, showTime = false) => {
@@ -314,60 +312,6 @@ const TransactionsPro = () => {
     }));
   }, [paymentMethodStats]);
 
-  // 🔔 Système d'alertes
-  const alerts = useMemo(() => {
-    const alertList = [];
-    
-    // Solde négatif
-    if (financialKPIs.soldeCaisse < 0) {
-      alertList.push({
-        type: 'critical',
-        icon: ExclamationTriangleIcon,
-        message: 'Solde de caisse négatif',
-        value: formatCurrency(financialKPIs.soldeCaisse) + ' ' + getCurrencyLabel()
-      });
-    }
-    
-    // Transaction inhabituelle (> 3x la moyenne)
-    const transactionsUnusuelles = filteredTransactions.filter(t => 
-      t.amount > (financialKPIs.moyenneEncaissement * 3) && t.type === 'encaissement'
-    );
-    if (transactionsUnusuelles.length > 0) {
-      alertList.push({
-        type: 'warning',
-        icon: BellAlertIcon,
-        message: `${transactionsUnusuelles.length} transaction(s) inhabituellement élevée(s)`,
-        value: 'Vérification recommandée'
-      });
-    }
-    
-    // Décaissement élevé
-    const decaissementsEleves = filteredTransactions.filter(t => 
-      t.amount > 100000 && t.type === 'decaissement'
-    );
-    if (decaissementsEleves.length > 0) {
-      alertList.push({
-        type: 'warning',
-        icon: ArrowTrendingDownIcon,
-        message: `${decaissementsEleves.length} décaissement(s) important(s)`,
-        value: `> 100 000 ${getCurrencyLabel()}`
-      });
-    }
-    
-    // Transactions sans référence expédition (simulation - à adapter)
-    const sansReference = filteredTransactions.filter(t => !t.expedition_id);
-    if (sansReference.length > 5) {
-      alertList.push({
-        type: 'info',
-        icon: InformationCircleIcon,
-        message: `${sansReference.length} transactions sans référence d'expédition`,
-        value: 'Documentation incomplète'
-      });
-    }
-    
-    return alertList;
-  }, [filteredTransactions, financialKPIs]);
-
   // Pagination
   const paginatedTransactions = useMemo(() => {
     const startIndex = (currentPage - 1) * itemsPerPage;
@@ -539,49 +483,18 @@ const TransactionsPro = () => {
         title="Gestion Financière"
         subtitle="Journal de trésorerie et analyses financières professionnelles"
         actions={
-          <button
-            onClick={() => setIsNewTransactionModalOpen(true)}
-            className="h-8 sm:h-9 px-3 sm:px-4 flex items-center gap-1.5 sm:gap-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all shadow-sm active:scale-95 text-xs font-semibold"
-          >
-            <PlusIcon className="w-4 h-4" />
-            <span className="hidden sm:inline">Nouvelle transaction</span>
-          </button>
-        }
-      />
-
-      <div className="space-y-4 sm:space-y-6">
-
-        {/* Dates a gauche, actions secondaires (export/actualiser) a droite -
-            plus de systeme d'onglets, tableau de bord et journal s'enchainent
-            sur la meme page ; plus de "Filtres avances", les filtres sont
-            desormais des menus deroulants au niveau du tableau. */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2 sm:px-3 py-1.5">
-              <span className="text-[11px] sm:text-xs font-medium text-slate-400">Du</span>
-              <input
-                type="date"
-                className="text-[11px] sm:text-xs font-medium text-slate-700 bg-transparent border-none focus:ring-0 p-0 cursor-pointer w-full"
-                value={dateDebut}
-                onChange={(e) => setDateDebut(e.target.value)}
-              />
-            </div>
-            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2 sm:px-3 py-1.5">
-              <span className="text-[11px] sm:text-xs font-medium text-slate-400">au</span>
-              <input
-                type="date"
-                className="text-[11px] sm:text-xs font-medium text-slate-700 bg-transparent border-none focus:ring-0 p-0 cursor-pointer w-full"
-                value={dateFin}
-                onChange={(e) => setDateFin(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
+          <div className="w-full sm:w-auto flex items-center gap-2">
+            <button
+              onClick={() => setIsNewTransactionModalOpen(true)}
+              className="flex-1 sm:flex-none h-10 px-4 flex items-center justify-center gap-2 bg-[#007a8a] hover:bg-[#005566] text-white rounded-lg transition-all shadow-sm active:scale-95 text-sm font-semibold"
+            >
+              <PlusIcon className="w-4 h-4" />
+              Nouvelle transaction
+            </button>
             <div className="relative" ref={dropdownRef}>
               <button
                 onClick={() => setIsExportDropdownOpen(!isExportDropdownOpen)}
-                className={`h-8 sm:h-9 px-3 sm:px-4 flex items-center gap-1.5 sm:gap-2 border rounded-lg text-xs font-semibold transition-all shadow-sm ${
+                className={`h-10 px-3 sm:px-4 flex items-center gap-1.5 sm:gap-2 border rounded-lg text-xs font-semibold transition-all shadow-sm ${
                   isExportDropdownOpen
                   ? 'bg-slate-100 border-slate-300 text-slate-900'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -621,118 +534,89 @@ const TransactionsPro = () => {
             <button
               onClick={handleRefresh}
               disabled={status === 'loading'}
-              className="h-8 sm:h-9 px-3 sm:px-4 flex items-center gap-1.5 sm:gap-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-all disabled:opacity-50 text-xs font-medium"
+              className="h-10 px-3 sm:px-4 flex items-center gap-1.5 sm:gap-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-all disabled:opacity-50 text-xs font-medium"
             >
               <ArrowPathIcon className={`w-4 h-4 ${status === 'loading' ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Actualiser</span>
             </button>
           </div>
-        </div>
+        }
+      />
+
+      {/* Période : deux champs date pleine largeur sur mobile */}
+      <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+        {[
+          { label: 'Du', value: dateDebut, onChange: setDateDebut },
+          { label: 'Au', value: dateFin, onChange: setDateFin },
+        ].map(({ label, value, onChange }) => (
+          <label key={label} className="flex items-center gap-2 h-10 px-3 bg-white border border-slate-200 rounded-lg min-w-0 focus-within:border-[#007a8a] cursor-pointer">
+            <span className="text-xs font-medium text-slate-500 shrink-0">{label}</span>
+            <input
+              type="date"
+              className="min-w-0 w-full text-sm font-medium text-slate-800 bg-transparent border-none focus:ring-0 focus:outline-none p-0 cursor-pointer"
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+            />
+          </label>
+        ))}
       </div>
 
       {/* 🎯 TABLEAU DE BORD */}
       <>
-        {/* 🔔 Centre d'alertes */}
-          {alerts.length > 0 && (
-            <div className="bg-gradient-to-r from-orange-50 to-red-50 border-2 border-orange-200 rounded-lg p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <BellAlertIcon className="w-5 h-5 text-orange-600" />
-                <h3 className="text-sm font-bold text-orange-900">Alertes Financières</h3>
-                <span className="ml-auto px-2 py-0.5 bg-orange-600 text-white text-xs font-bold rounded-full">
-                  {alerts.length}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                {alerts.map((alert, i) => (
-                  <div
-                    key={i}
-                    className={`p-3 rounded-lg border-2 ${
-                      alert.type === 'critical' ? 'bg-red-50 border-red-200' :
-                      alert.type === 'warning' ? 'bg-orange-50 border-orange-200' :
-                      'bg-blue-50 border-blue-200'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2">
-                      <alert.icon className={`w-5 h-5 flex-shrink-0 ${
-                        alert.type === 'critical' ? 'text-red-600' :
-                        alert.type === 'warning' ? 'text-orange-600' :
-                        'text-blue-600'
-                      }`} />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold text-slate-900">{alert.message}</p>
-                        <p className="text-xs text-slate-600 mt-0.5">{alert.value}</p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           {/* 📊 Cartes KPI Principaux - même pattern que StatsCards.jsx
               (barre d'accent + icône + label/valeur sur fond blanc uni) plutôt
               que des cartes pleines dégradées, pour rester cohérent avec le
               reste de l'app. */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            {/* Solde de Caisse */}
-            <div className="flex items-center gap-2.5 bg-white border border-slate-200 rounded-lg pl-3 pr-3 py-3 min-w-0">
-              <span className={`self-stretch w-1 rounded-sm shrink-0 ${financialKPIs.soldeCaisse >= 0 ? 'bg-emerald-600' : 'bg-rose-600'}`} aria-hidden="true" />
-              <ScaleIcon className={`w-8 h-8 shrink-0 ${financialKPIs.soldeCaisse >= 0 ? 'text-emerald-600' : 'text-rose-600'}`} />
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide leading-snug">Solde de Caisse</p>
-                <div className="flex items-baseline gap-1">
-                  <span className={`text-xl font-bold tabular-nums leading-tight ${financialKPIs.soldeCaisse >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
-                    {formatCurrency(Math.abs(financialKPIs.soldeCaisse))}
+          {/* Mobile : icône + libellé en haut, montant seul sur sa ligne
+              (les grands montants ne sont plus tronqués). */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
+            {[
+              {
+                label: 'Solde de caisse',
+                value: formatCurrency(Math.abs(financialKPIs.soldeCaisse)),
+                unit: getCurrencyLabel(),
+                Icon: ScaleIcon,
+                tone: financialKPIs.soldeCaisse >= 0 ? 'text-emerald-600 bg-emerald-50' : 'text-rose-600 bg-rose-50',
+                valueTone: financialKPIs.soldeCaisse >= 0 ? 'text-emerald-700' : 'text-rose-600',
+              },
+              {
+                label: 'Transactions',
+                value: financialKPIs.nombreTransactions.total,
+                unit: 'opérations',
+                Icon: CalculatorIcon,
+                tone: 'text-[#007a8a] bg-[#e6f6f8]',
+                valueTone: 'text-slate-900',
+              },
+              {
+                label: 'Encaissements',
+                value: formatCurrency(financialKPIs.totalEncaissements),
+                unit: getCurrencyLabel(),
+                Icon: ArrowDownLeftIcon,
+                tone: 'text-emerald-600 bg-emerald-50',
+                valueTone: 'text-emerald-700',
+              },
+              {
+                label: 'Décaissements',
+                value: formatCurrency(financialKPIs.totalDecaissements),
+                unit: getCurrencyLabel(),
+                Icon: ArrowUpRightIcon,
+                tone: 'text-orange-600 bg-orange-50',
+                valueTone: 'text-orange-600',
+              },
+            ].map(({ label, value, unit, Icon, tone, valueTone }) => (
+              <div key={label} className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${tone}`}>
+                    <Icon className="w-4 h-4" />
                   </span>
-                  <span className="text-xs text-slate-400 font-medium">{getCurrencyLabel()}</span>
+                  <p className="text-xs sm:text-sm font-medium text-slate-500 truncate">{label}</p>
                 </div>
+                <p className={`mt-2 text-lg sm:text-2xl font-semibold tabular-nums leading-tight break-all ${valueTone}`}>
+                  {value}
+                </p>
+                <p className="text-xs text-slate-400">{unit}</p>
               </div>
-            </div>
-
-            {/* Nombre de Transactions */}
-            <div className="flex items-center gap-2.5 bg-white border border-slate-200 rounded-lg pl-3 pr-3 py-3 min-w-0">
-              <span className="self-stretch w-1 rounded-sm shrink-0 bg-blue-600" aria-hidden="true" />
-              <CalculatorIcon className="w-8 h-8 shrink-0 text-blue-600" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide leading-snug">Transactions</p>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-xl font-bold text-blue-600 tabular-nums leading-tight">
-                    {financialKPIs.nombreTransactions.total}
-                  </span>
-                  <span className="text-xs text-slate-400 font-medium">Opérations</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Total Encaissement */}
-            <div className="flex items-center gap-2.5 bg-white border border-slate-200 rounded-lg pl-3 pr-3 py-3 min-w-0">
-              <span className="self-stretch w-1 rounded-sm shrink-0 bg-emerald-600" aria-hidden="true" />
-              <ArrowDownLeftIcon className="w-8 h-8 shrink-0 text-emerald-600" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide leading-snug">Total Encaissement</p>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-xl font-bold text-emerald-600 tabular-nums leading-tight">
-                    {formatCurrency(financialKPIs.totalEncaissements)}
-                  </span>
-                  <span className="text-xs text-slate-400 font-medium">{getCurrencyLabel()}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Total Décaissement */}
-            <div className="flex items-center gap-2.5 bg-white border border-slate-200 rounded-lg pl-3 pr-3 py-3 min-w-0">
-              <span className="self-stretch w-1 rounded-sm shrink-0 bg-orange-600" aria-hidden="true" />
-              <ArrowUpRightIcon className="w-8 h-8 shrink-0 text-orange-600" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide leading-snug">Total Décaissement</p>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-xl font-bold text-orange-600 tabular-nums leading-tight">
-                    {formatCurrency(financialKPIs.totalDecaissements)}
-                  </span>
-                  <span className="text-xs text-slate-400 font-medium">{getCurrencyLabel()}</span>
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
 
       </>
@@ -754,11 +638,12 @@ const TransactionsPro = () => {
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
-            <div className="flex items-center gap-2 flex-wrap shrink-0">
+            {/* Mobile : grille 2 colonnes pleine largeur, catégorie sur toute la ligne */}
+            <div className="grid grid-cols-2 lg:flex lg:items-center gap-2 lg:shrink-0">
               <select
                 value={filters.type}
                 onChange={(e) => setFilters({ ...filters, type: e.target.value })}
-                className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-300"
+                className={filterSelectCls}
               >
                 <option value="all">Type : Tous</option>
                 <option value="encaissement">Encaissements</option>
@@ -768,7 +653,7 @@ const TransactionsPro = () => {
               <select
                 value={filters.payment_method}
                 onChange={(e) => setFilters({ ...filters, payment_method: e.target.value })}
-                className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-300"
+                className={filterSelectCls}
               >
                 <option value="all">Moyen : Tous</option>
                 {paymentMethods.map(pm => (
@@ -779,7 +664,7 @@ const TransactionsPro = () => {
               <select
                 value={filters.categorie}
                 onChange={(e) => setFilters({ ...filters, categorie: e.target.value })}
-                className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-slate-300"
+                className={`${filterSelectCls} col-span-2`}
               >
                 <option value="all">Catégorie : Toutes</option>
                 {categories.map(cat => (
@@ -797,7 +682,7 @@ const TransactionsPro = () => {
                     montant_min: '',
                     montant_max: ''
                   })}
-                  className="text-xs text-blue-600 hover:text-blue-700 font-medium whitespace-nowrap"
+                  className="col-span-2 h-9 lg:h-auto text-sm lg:text-xs text-[#007a8a] hover:text-[#005566] font-medium whitespace-nowrap"
                 >
                   Réinitialiser
                 </button>
@@ -1033,11 +918,12 @@ const TransactionsPro = () => {
 
       {/* Drawer détails transaction */}
       {isDrawerOpen && selectedTransaction && (
-        <div className="fixed inset-0 z-50 flex items-end justify-end bg-slate-900/50 backdrop-blur-sm"
+        <div className="fixed inset-0 z-50 flex items-end sm:items-stretch justify-end bg-slate-900/50 backdrop-blur-sm"
           onClick={() => setIsDrawerOpen(false)}
         >
+          {/* Mobile : feuille en bas, hauteur selon le contenu ; desktop : panneau latéral */}
           <div
-            className="w-full max-w-md h-full bg-white shadow-2xl overflow-y-auto animate-in slide-in-from-right duration-300"
+            className="w-full sm:max-w-md max-h-[85vh] sm:max-h-none sm:h-full bg-white shadow-2xl overflow-y-auto rounded-t-2xl sm:rounded-none animate-in slide-in-from-bottom sm:slide-in-from-right duration-300"
             onClick={(e) => e.stopPropagation()}
           >
             {/* En-tête coloré type ticket : montant en évidence, type en badge */}
@@ -1108,7 +994,7 @@ const TransactionsPro = () => {
                     <span className="text-xs font-medium text-slate-500">Expédition liée</span>
                     <button
                       onClick={() => navigate(`/expeditions/${selectedTransaction.expedition_id}`)}
-                      className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
+                      className="text-sm font-semibold text-[#007a8a] hover:text-[#005566] flex items-center gap-1"
                     >
                       {selectedTransaction.expedition.reference}
                       <ArrowRightIcon className="w-3.5 h-3.5" />
