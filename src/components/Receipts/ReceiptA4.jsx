@@ -2,7 +2,6 @@ import React from 'react';
 import { format } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import CompanyLogo from '../../assets/logo_transparent.png';
-import AppLogo from '../../assets/logo_blanc_shop.jpg';
 import { getCountryName } from '../../utils/countries';
 import { getCurrencyLabel } from '../../utils/format';
 import { useExchangeRate } from '../../hooks/useExchangeRate';
@@ -152,11 +151,12 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
         poids: parseFloat(c.poids) || 0,
         dims: (Number(c.longueur) || Number(c.largeur) || Number(c.hauteur)) ? `${fmt(c.longueur)}×${fmt(c.largeur)}×${fmt(c.hauteur)}` : '—',
         montant: parseFloat(c.montant_colis_total) || 0,
+        emballage: parseFloat(c.prix_emballage) || 0,
     }));
     const totalPoids = lignes.reduce((s, l) => s + l.poids, 0);
 
     const th = 'px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white';
-    const td = 'px-3 py-3 align-top text-black';
+    const td = 'px-3 py-2 align-top text-black';
 
     return (
         <div
@@ -167,13 +167,13 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
             <style>{PRINT_CSS}</style>
             <table className="w-full border-collapse">
                 {/* Réserve la place du pied de page fixe sur chaque page imprimée */}
-                <tfoot className="receipt-footer-spacer"><tr><td className="p-0"><div className="h-20" /></td></tr></tfoot>
+                <tfoot className="receipt-footer-spacer"><tr><td className="p-0"><div className="h-10" /></td></tr></tfoot>
                 <tbody>
                     <tr>
                         <td className="p-0">
                             {/* En-tête (première page uniquement) */}
-                            <div className="pb-6">
-                            <div className="h-2 bg-black rounded-full mb-5" />
+                            <div className="pb-4">
+                            <div className="h-2 bg-black rounded-full mb-4" />
                             <div className="flex items-start justify-between gap-8">
                                 <div className="flex items-center gap-4 min-w-0">
                                     <img src={logoSrc} alt="" className="h-16 w-16 object-contain shrink-0" />
@@ -197,11 +197,9 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                             </div>
 
                             {/* Informations clés */}
-                            <div className="no-break grid grid-cols-5 border-y-2 border-black divide-x divide-zinc-400 mb-6">
+                            <div className="no-break grid grid-cols-3 border-y-2 border-black divide-x divide-zinc-400 mb-4">
                                 {[
-                                    ['Référence', invoiceNumber, 'font-mono'],
-                                    ['Code de suivi', expedition.code_suivi_expedition || '—', 'font-mono'],
-                                    ['Service', typeLabel, ''],
+                                    ["Type d'expédition", typeLabel, ''],
                                     ['Trajet', trajet, ''],
                                 ].map(([label, value, cls]) => (
                                     <div key={label} className="px-3 py-3 min-w-0">
@@ -221,7 +219,7 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                             </div>
 
                             {/* Expéditeur / destinataire */}
-                            <div className="flex items-stretch gap-5 mb-7">
+                            <div className="flex items-stretch gap-5 mb-5">
                                 <ContactBlock title="Expéditeur" contact={expediteur} />
                                 <ContactBlock title="Destinataire" contact={destinataire} />
                             </div>
@@ -231,15 +229,15 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                                 <p className="text-[14px] font-bold uppercase tracking-[0.12em] text-black">Détail des colis</p>
                                 <p className="text-[11.5px] font-semibold text-zinc-800">{lignes.length} colis  ·  {fmt(totalPoids)} kg</p>
                             </div>
-                            <table className="w-full border-collapse text-[12px] mb-6">
+                            <table className="w-full border-collapse text-[12px] mb-4">
                                 <thead>
                                     <tr className="text-left bg-black">
                                         <th className={`${th} w-[5%] text-center`}>#</th>
                                         <th className={`${th} w-[32%]`}>Colis</th>
                                         <th className={th}>Contenu</th>
-                                        <th className={`${th} w-[10%] text-right`}>Poids</th>
-                                        <th className={`${th} w-[13%] text-center`}>Dimensions</th>
-                                        <th className={`${th} w-[16%] text-right`}>Montant</th>
+                                        <th className={`${th} w-[15%] text-right`}>Poids / Dim.</th>
+                                        <th className={`${th} w-[13%] text-right`}>Emballage</th>
+                                        <th className={`${th} w-[15%] text-right`}>Montant</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -258,8 +256,11 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                                                     ? l.articles.map((a) => (a.quantite > 1 ? `${a.nom} (×${a.quantite})` : a.nom)).join(', ')
                                                     : '—'}
                                             </td>
-                                            <td className={`${td} text-right font-semibold tabular-nums whitespace-nowrap`}>{fmt(l.poids)} kg</td>
-                                            <td className={`${td} text-center tabular-nums whitespace-nowrap`}>{l.dims === '—' ? '—' : `${l.dims} cm`}</td>
+                                            <td className={`${td} text-right tabular-nums whitespace-nowrap`}>
+                                                <p className="font-semibold">{fmt(l.poids)} kg</p>
+                                                {l.dims !== '—' && <p className="text-[11px] text-zinc-700 mt-0.5">{l.dims} cm</p>}
+                                            </td>
+                                            <td className={`${td} text-right font-semibold tabular-nums whitespace-nowrap`}>{fmt(l.emballage)} {devise}</td>
                                             <td className={`${td} text-right font-bold tabular-nums whitespace-nowrap`}>{fmt(l.montant)} {devise}</td>
                                         </tr>
                                     ))}
@@ -292,7 +293,7 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
                             </div>
 
                             {/* Certification, après le total */}
-                            <div className="no-break mt-6 flex items-stretch rounded-lg overflow-hidden border-[1.5px] border-black">
+                            <div className="no-break mt-4 flex items-stretch rounded-lg overflow-hidden border-[1.5px] border-black">
                                 <div className="bg-black w-10 shrink-0 flex items-center justify-center">
                                     <span className="text-white text-[18px] font-extrabold leading-none">!</span>
                                 </div>
@@ -311,17 +312,10 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
             </table>
 
             {/* Pied de page : collé en bas de la feuille */}
-            <div className="receipt-footer mt-auto pt-6">
-                <p className="text-center text-[11.5px] font-semibold text-black pb-2">
+            <div className="receipt-footer mt-auto pt-4">
+                <p className="text-center text-[11.5px] font-semibold text-black pt-2 pb-2 border-t-2 border-black">
                     Les codes de retrait dans nos agences sont disponibles sur l'application : <span className="font-bold underline">client.tourshop-express.com</span>
                 </p>
-                <div className="flex items-center justify-between pt-2 border-t-2 border-black text-[10.5px] font-medium text-zinc-800">
-                    <span>{agencyName}{agencyPhone ? `  ·  ${agencyPhone}` : ''}</span>
-                    <span className="flex items-center gap-1.5">
-                        Facture N° {invoiceNumber}  ·  Propulsé par
-                        <img src={AppLogo} alt="Tour Shop" className="h-4 w-auto object-contain" />
-                    </span>
-                </div>
             </div>
         </div>
     );

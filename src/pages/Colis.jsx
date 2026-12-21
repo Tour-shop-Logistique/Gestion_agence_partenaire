@@ -29,6 +29,18 @@ import ColisPhoto from "../components/common/ColisPhoto";
 // Dernière liste connue, affichée immédiatement au retour sur la page.
 const envoiCache = { data: null, meta: null };
 
+// Statut de paiement du transport, lisible sur le bandeau teal de l'expédition.
+const PaiementBadge = ({ exp }) => {
+    const [label, tone] = exp.statut_paiement_expedition === 'paye'
+        ? ['Réglée', 'bg-emerald-500 text-white']
+        : exp.is_paiement_credit
+            ? ['À crédit', 'bg-rose-500 text-white']
+            : ['Non réglée', 'bg-amber-400 text-amber-950'];
+    return (
+        <span className={`flex-shrink-0 px-2 py-0.5 rounded-md text-[11px] font-semibold ${tone}`}>{label}</span>
+    );
+};
+
 const Colis = () => {
     const { currentUser } = useAuth();
     const {
@@ -578,24 +590,24 @@ const Colis = () => {
                                 séparées (colis vs expéditions) */}
                             <Link
                                 to={`/expeditions/${exp.id}`}
-                                className="flex items-center justify-between gap-2 px-3 py-2.5 bg-gradient-to-r from-[#005566] via-[#007a8c] to-[#005566]"
+                                className="block px-3.5 py-2.5 bg-gradient-to-r from-[#005566] via-[#007a8c] to-[#005566]"
                                 title="Voir les détails de l'expédition"
                             >
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <svg className="w-4 h-4 text-white/80 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
-                                    </svg>
-                                    <span className="text-xs font-bold text-white truncate">{exp.reference}</span>
-                                    <span className="text-[10px] font-medium text-white/70 truncate">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-sm font-semibold text-white font-mono truncate">{exp.reference}</span>
+                                    <PaiementBadge exp={exp} />
+                                </div>
+                                <div className="flex items-center justify-between gap-2 mt-1">
+                                    <span className="text-xs text-white/80 truncate">
                                         {getCountryName(exp.code_pays_depart) || exp.pays_depart}
                                         {' → '}
                                         {getCountryName(exp.code_pays_destination) || exp.pays_destination}
                                     </span>
+                                    <span className="flex-shrink-0 flex items-center gap-0.5 text-xs font-semibold text-white">
+                                        Détails
+                                        <ChevronRightIcon className="w-3.5 h-3.5" />
+                                    </span>
                                 </div>
-                                <span className="flex-shrink-0 px-2 py-0.5 bg-white/20 rounded text-[9px] font-bold text-white flex items-center gap-1">
-                                    Détails
-                                    <ChevronRightIcon className="w-3 h-3 text-white/80" />
-                                </span>
                             </Link>
 
                             <div className="divide-y divide-slate-100">
@@ -605,89 +617,74 @@ const Colis = () => {
                                         id={`colis-${item.code_colis}`}
                                         className={`transition-all active:scale-[0.99] ${
                                             selectedCodes.includes(item.code_colis)
-                                                ? 'bg-indigo-50/60'
+                                                ? 'bg-cyan-50'
                                                 : item.is_sent
                                                     ? 'bg-emerald-50/30 opacity-60'
                                                     : ''
                                         }`}
                                         onClick={() => !item.is_sent && toggleSelect(item.code_colis)}
                                     >
-                                        {/* Header Compact */}
-                                        <div className="p-3 pb-2 flex items-start justify-between gap-2">
-                                            <div className="flex items-center gap-2 min-w-0 flex-1">
-                                                {/* Checkbox ou Icône de statut */}
-                                                <div onClick={(e) => e.stopPropagation()}>
-                                                    {item.is_sent ? (
-                                                        <div className="p-1 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100">
-                                                            <IdentificationIcon className="w-4 h-4" />
-                                                        </div>
-                                                    ) : (
-                                                        <input
-                                                            type="checkbox"
-                                                            className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                                                            checked={selectedCodes.includes(item.code_colis)}
-                                                            onChange={() => toggleSelect(item.code_colis)}
-                                                        />
-                                                    )}
-                                                </div>
+                                        <div className="px-3.5 py-3 flex items-start gap-3">
+                                            {/* Case à cocher ou icône « envoyé » */}
+                                            <div className="pt-1" onClick={(e) => e.stopPropagation()}>
+                                                {item.is_sent ? (
+                                                    <IdentificationIcon className="w-5 h-5 text-emerald-600" />
+                                                ) : (
+                                                    <input
+                                                        type="checkbox"
+                                                        className="w-5 h-5 rounded border-slate-300 text-[#007a8c] focus:ring-[#007a8c]"
+                                                        checked={selectedCodes.includes(item.code_colis)}
+                                                        onChange={() => toggleSelect(item.code_colis)}
+                                                    />
+                                                )}
+                                            </div>
 
-                                                <ColisPhoto colis={item} size="sm" />
-                                                {/* Code & Info */}
-                                                <div className="flex-1 min-w-0">
-                                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                                        <span className="text-xs font-bold text-indigo-600 truncate">{item.code_colis}</span>
-                                                        {item.is_sent ? (
-                                                            <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[8px] font-bold uppercase border border-emerald-200">
-                                                                ✓ Envoyé
-                                                            </span>
-                                                        ) : (
-                                                            <span className="px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[8px] font-bold uppercase border border-blue-200">
-                                                                → À envoyer
-                                                            </span>
-                                                        )}
+                                            {item.photo_url ? <ColisPhoto colis={item} size="md" /> : (
+                                                <div className="w-14 h-14 shrink-0 rounded-lg bg-slate-100 flex items-center justify-center">
+                                                    <CubeIcon className="w-6 h-6 text-slate-400" />
+                                                </div>
+                                            )}
+
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <p className="text-sm font-semibold text-[#007a8c] font-mono truncate">{item.code_colis}</p>
+                                                        <p className="text-sm text-slate-800 truncate">{item.designation}</p>
                                                     </div>
-                                                    <p className="text-[10px] font-semibold text-slate-500 truncate mt-0.5">
-                                                        {item.designation}
-                                                    </p>
+                                                    <div className="text-right shrink-0">
+                                                        <p className="text-sm font-semibold text-slate-900">{parseFloat(item.poids)} kg</p>
+                                                        {(Number(item.longueur) || Number(item.largeur) || Number(item.hauteur)) ? (
+                                                            <p className="text-xs text-slate-500">{parseFloat(item.longueur)}×{parseFloat(item.largeur)}×{parseFloat(item.hauteur)} cm</p>
+                                                        ) : null}
+                                                    </div>
                                                 </div>
-                                            </div>
-
-                                            {/* Poids */}
-                                            <div className="text-right flex-shrink-0">
-                                                <p className="text-[9px] font-semibold text-slate-400 uppercase">Poids</p>
-                                                <p className="text-xs font-bold text-slate-900">{parseFloat(item.poids)} kg</p>
-                                            </div>
-                                        </div>
-
-                                        {/* Catégorie & Articles */}
-                                        {item.category?.nom && (
-                                            <div className="px-3 pb-2 flex flex-col gap-1">
-                                                <span className="inline-flex px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-bold border border-indigo-100 uppercase w-fit">
-                                                    {item.category.nom}
-                                                </span>
-                                                {item.articles?.length > 0 && (
-                                                    <p className="text-[10px] text-slate-500 italic line-clamp-1">
+                                                {(item.category?.nom || item.articles?.length > 0) && (
+                                                    <p className="text-xs text-slate-500 mt-1.5 line-clamp-2">
+                                                        {item.category?.nom && (
+                                                            <span className="inline-block mr-1.5 px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 font-semibold">{item.category.nom}</span>
+                                                        )}
                                                         {item.articles?.map(a => a.designation || a).join(', ')}
                                                     </p>
                                                 )}
+                                                {item.is_sent && (
+                                                    <span className="inline-block mt-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">✓ Envoyé</span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* « Envoyer » seulement une fois le colis sélectionné. */}
+                                        {!item.is_sent && selectedCodes.includes(item.code_colis) && (
+                                            <div className="px-3.5 pb-3 flex justify-end" onClick={(e) => e.stopPropagation()}>
+                                                <button
+                                                    onClick={handleBulkAction}
+                                                    disabled={processing}
+                                                    className="px-4 py-2 bg-[#007a8c] text-white rounded-lg text-sm font-semibold hover:bg-[#005566] transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                                                >
+                                                    <IdentificationIcon className="w-4 h-4" />
+                                                    Envoyer
+                                                </button>
                                             </div>
                                         )}
-
-                                        {/* Footer Actions : seul "Envoyer" ; le détail se consulte via l'expédition (bandeau). */}
-                                        <div className="px-3 pb-3 pt-1 flex items-center justify-end gap-2">
-                                            {!item.is_sent && (
-                                                <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                                    <button
-                                                        onClick={handleBulkAction}
-                                                        disabled={processing || !selectedCodes.includes(item.code_colis)}
-                                                        className="px-2.5 py-1.5 bg-indigo-600 text-white rounded text-[9px] font-bold uppercase hover:bg-indigo-700 transition-all disabled:opacity-50 flex items-center gap-1"
-                                                    >
-                                                        <IdentificationIcon className="w-3 h-3" />
-                                                        Envoyer
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
                                     </div>
                                 ))}
                             </div>
@@ -722,7 +719,6 @@ const Colis = () => {
                                     </th>
                                     <th className="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Colis</th>
                                     <th className="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Catégorie & Détails</th>
-                                    <th className="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Expédition</th>
                                     <th className="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider text-center">Poids & Dimensions</th>
                                     <th className="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Montant</th>
                                 </tr>
@@ -730,7 +726,7 @@ const Colis = () => {
                             <tbody className="bg-white divide-y divide-slate-100">
                                 {loadingColis && allColis.length === 0 ? (
                                     <tr>
-                                        <td colSpan="6" className="px-4 py-12 text-center">
+                                        <td colSpan="5" className="px-4 py-12 text-center">
                                             <ArrowPathIcon className="mx-auto h-8 w-8 text-indigo-400 animate-spin" />
                                             <p className="mt-2 text-sm text-slate-500">Chargement...</p>
                                         </td>
@@ -742,12 +738,12 @@ const Colis = () => {
                                             <React.Fragment key={exp.id}>
                                                 {/* ══ SÉPARATEUR ENTRE EXPÉDITIONS ══ */}
                                                 <tr className="h-3 bg-gradient-to-r from-slate-100 via-slate-50 to-slate-100">
-                                                    <td colSpan="6" className="border-t-4 border-slate-200"></td>
+                                                    <td colSpan="5" className="border-t-4 border-slate-200"></td>
                                                 </tr>
 
                                                 {/* 📦 EXPEDITION HEADER - Design Card-like avec ombre */}
                                                 <tr className="bg-gradient-to-r from-[#005566] via-[#007a8c] to-[#005566] shadow-lg">
-                                                    <td className="px-5 py-3.5" colSpan="6">
+                                                    <td className="px-5 py-3.5" colSpan="5">
                                                         <div className="flex items-center justify-between">
                                                             <div className="flex items-center gap-4">
                                                                 {/* Badge référence */}
@@ -771,6 +767,8 @@ const Colis = () => {
                                                                     </svg>
                                                                     <span className="text-xs font-medium text-white">{getCountryName(exp.code_pays_destination) || exp.pays_destination}</span>
                                                                 </div>
+
+                                                                <PaiementBadge exp={exp} />
                                                             </div>
 
                                                             <Link
@@ -786,7 +784,7 @@ const Colis = () => {
 
                                                 {/* ── Ligne de transition header → colis (bordure fine) ── */}
                                                 <tr className="h-0.5 bg-[#007a8c]/10">
-                                                    <td colSpan="6" className="border-b border-[#007a8c]/20"></td>
+                                                    <td colSpan="5" className="border-b border-[#007a8c]/20"></td>
                                                 </tr>
 
                                                 {/* 📋 COLIS ROWS */}
@@ -846,25 +844,6 @@ const Colis = () => {
                                                                 </p>
                                                             </div>
                                                         </td>
-                                                        <td className="px-4 py-4">
-                                                            <Link
-                                                                to={`/expeditions/${item.expedition_id}`}
-                                                                className="group/exp inline-flex items-center gap-1.5"
-                                                                title="Voir les détails de l'expédition"
-                                                            >
-                                                                <div>
-                                                                    <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-lg group-hover/exp:bg-indigo-600 group-hover/exp:text-white transition-all">
-                                                                        {item.expedition?.reference}
-                                                                    </span>
-                                                                    <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 mt-1">
-                                                                        <span>{getCountryName(item.expedition?.code_pays_depart) || item.expedition?.pays_depart}</span>
-                                                                        <ArrowPathIcon className="w-2.5 h-2.5" />
-                                                                        <span className="text-indigo-600">{getCountryName(item.expedition?.code_pays_destination) || item.expedition?.pays_destination}</span>
-                                                                    </div>
-                                                                </div>
-                                                                <ChevronRightIcon className="w-3.5 h-3.5 text-slate-400 group-hover/exp:text-indigo-600 flex-shrink-0" />
-                                                            </Link>
-                                                        </td>
                                                         <td className="px-4 py-4 text-center">
                                                             <div className="flex flex-col items-center gap-1">
                                                                 <span className="text-sm font-bold text-slate-900">{parseFloat(item.poids)} kg</span>
@@ -884,7 +863,7 @@ const Colis = () => {
                                         );
                                     })
                                 ) : (
-                                    <tr><td colSpan="6" className="py-20 text-center font-bold text-slate-400 italic">Aucun colis trouvé</td></tr>
+                                    <tr><td colSpan="5" className="py-20 text-center font-bold text-slate-400 italic">Aucun colis trouvé</td></tr>
                                 )}
                             </tbody>
                         </table>
@@ -1001,6 +980,7 @@ const Colis = () => {
                                                 {exp.commune_arrivee_nom || getCountryName(exp.code_pays_destination) || exp.pays_destination}
                                             </span>
                                         </Link>
+                                        <PaiementBadge exp={exp} />
                                         <Link
                                             to={`/expeditions/${exp.id}`}
                                             className="flex-shrink-0 flex items-center gap-1 px-2 py-0.5 bg-white/20 hover:bg-white/30 rounded text-[9px] font-bold text-white transition-colors"

@@ -307,9 +307,10 @@ const ExpeditionControl = () => {
         return paysDesTarifsGroupage(tarifsGroupage, typeForm);
     }, [typeForm, existingTarifs, baseTarifs, tarifsGroupage]);
 
-    // DHD : lignes (ville départ-ville arrivée) du pays choisi, sans doublon.
+    // DHD et CA : lignes (ville départ-ville arrivée) du pays choisi, sans
+    // doublon - même parcours pays puis ligne que la création d'expédition.
     const lignesDhd = useMemo(() => {
-        if (!typeForm?.includes('dhd') || !expeditionForm?.code_pays_destination) return [];
+        if (!(typeForm?.includes('dhd') || typeForm === 'groupage_ca') || !expeditionForm?.code_pays_destination) return [];
         const code = expeditionForm.code_pays_destination.toUpperCase();
         const lignes = new Set(
             tarifsGroupage
@@ -598,7 +599,8 @@ const ExpeditionControl = () => {
     }));
 
     const formType = expeditionForm?.type_expedition;
-    const formIsDhd = !!formType?.includes('dhd');
+    // DHD et CA se choisissent par ligne : les villes en découlent.
+    const formIsDhd = !!formType?.includes('dhd') || formType === 'groupage_ca';
     const formIsInterville = formType === 'interville';
     const typeRequiresCategorie = TYPES_REQUERANT_CATEGORIE.includes(formType);
 
@@ -650,7 +652,7 @@ const ExpeditionControl = () => {
             return false;
         }
         if (formIsDhd && !expeditionForm.destinataire.ville) {
-            toast.error('Choisissez la ligne DHD.');
+            toast.error('Choisissez la ligne.');
             return false;
         }
 
