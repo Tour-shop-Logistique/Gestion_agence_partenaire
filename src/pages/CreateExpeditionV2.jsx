@@ -20,7 +20,6 @@ import { expeditionsApi } from "../utils/api/expeditions";
 import { getCountryName } from "../utils/countries";
 import { compressImage } from "../utils/compressImage";
 import PageHeader from "../components/ui/PageHeader";
-import { estProduitColisAccompagnes } from '../utils/categorieColisAccompagnes';
 
 // Aperçu d'une photo choisie (File) : l'URL objet est libérée au démontage
 // ou au changement de fichier pour éviter les fuites mémoire.
@@ -729,16 +728,8 @@ const CreateExpeditionV2 = () => {
         
         const currentType = formData.type_expedition.toLowerCase();
         const isDHD = currentType.includes('dhd');
-        const isCA = currentType === 'groupage_ca';
 
-        // Pour CA (Colis Accompagné), seule la catégorie système "Colis
-        // Accompagnés" est proposée - c'est sur elle que reposent les
-        // tarifs/calculs CA, jamais sur une catégorie quelconque.
-        if (isCA) {
-            return categories.filter(cat => cat.is_default);
-        }
-
-        // Pour SIMPLE et les autres types non-DHD, retourner toutes les catégories SANS filtrage
+        // Pour SIMPLE, CA et les autres types non-DHD, retourner toutes les catégories SANS filtrage
         if (!isDHD) {
             return categories;
         }
@@ -1052,9 +1043,10 @@ const CreateExpeditionV2 = () => {
             return [];
         }
 
-        // CA : uniquement les produits de la catégorie Colis Accompagnés
+        // CA : produits éligibles CA, toutes catégories confondues (comme LD).
+        // eligible_ca absent = ancien produit avant migration : éligible par défaut.
         if (formData.type_expedition === 'GROUPAGE_CA') {
-            return products.filter(estProduitColisAccompagnes);
+            return products.filter(p => p.eligible_ca !== false);
         }
 
         // INTERVILLE : pas de sélecteur de catégorie, tous les produits
@@ -2054,7 +2046,7 @@ const CreateExpeditionV2 = () => {
                                                                 onSelect={(option) => handleAddArticle(index, option)}
                                                                 placeholder={
                                                                     formData.type_expedition === 'GROUPAGE_CA'
-                                                                        ? "Rechercher un article (Colis Accompagnés)..."
+                                                                        ? "Rechercher un article éligible CA (toutes catégories)..."
                                                                         : (formData.type_expedition === 'SIMPLE')
                                                                             ? "Rechercher un article..."
                                                                             : (colis.category_id ? "Rechercher un article..." : "Sélectionnez d'abord une catégorie")

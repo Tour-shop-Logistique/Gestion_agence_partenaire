@@ -25,14 +25,14 @@ import {
 } from '../store/slices/expeditionSlice';
 import { getCurrencyLabel } from '../utils/format';
 import { getCountryName } from '../utils/countries';
-import { estProduitColisAccompagnes } from '../utils/categorieColisAccompagnes';
 import ColisPhoto from "../components/common/ColisPhoto";
 
 const formatFCFA = (amount) => new Intl.NumberFormat('fr-FR').format(amount || 0) + ' ' + getCurrencyLabel();
 
 // Types tarifés par catégorie (voir ExpeditionTarificationService) : chaque
 // colis doit alors avoir une category_id, sinon le recalcul échoue.
-const TYPES_REQUERANT_CATEGORIE = ['groupage_dhd_aerien', 'groupage_dhd_maritime', 'groupage_ca'];
+// CA absent : comme LD, ses produits sont choisis toutes catégories confondues (eligible_ca).
+const TYPES_REQUERANT_CATEGORIE = ['groupage_dhd_aerien', 'groupage_dhd_maritime'];
 
 const TYPE_LABELS = {
     simple: 'Livraison directe',
@@ -99,7 +99,7 @@ const paysDesTarifsSimples = (tarifs) => {
 // Même logique que CreateExpeditionV2 : produits proposés selon le type et la catégorie du colis.
 const produitsProposes = (products, type, categoryId) => {
     const liste = Array.isArray(products) ? products : [];
-    if (type === 'groupage_ca') return liste.filter(estProduitColisAccompagnes);
+    if (type === 'groupage_ca') return liste.filter((p) => p.eligible_ca !== false);
     if (type.includes('dhd')) return categoryId ? liste.filter((p) => p.category_id === categoryId) : [];
     return liste;
 };
@@ -143,7 +143,7 @@ const MesuresColis = ({ value, onChange }) => (
 const ColisClassement = ({ type, categories, products, categoryId, articles, onChange }) => {
     const liste = articles || [];
     const avecCategorie = TYPES_REQUERANT_CATEGORIE.includes(type);
-    const categoriesProposees = type === 'groupage_ca' ? (categories || []).filter((c) => c.is_default) : (categories || []);
+    const categoriesProposees = categories || [];
     const options = produitsProposes(products, type, categoryId).map((p) => ({ id: p.id, label: p.designation }));
 
     const changerCategorie = (nouvelleCategorie) => {
@@ -426,7 +426,6 @@ const ExpeditionControl = () => {
     // recalcul échoue), comme à la création. Aucune catégorie tarifée = toutes.
     const categoriesColis = (() => {
         const toutes = categories || [];
-        if (typeEffectif === 'groupage_ca') return toutes.filter((c) => c.is_default);
         if (!typeEffectif.includes('dhd')) return toutes;
         const norm = (l) => (l || '').toLowerCase().replace(/\s*-\s*/g, '-').trim();
         const depart = expeditionForm ? expeditionForm.expediteur.ville : expedition.expediteur?.ville;
