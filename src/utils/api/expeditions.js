@@ -1,6 +1,39 @@
 import { apiService } from "../apiService";
 import { API_ENDPOINTS } from "../apiConfig";
 
+// Réception en masse par lots : une seule requête pour ~170 colis dépasse le
+// délai serveur (30 s).
+const RECEPTION_LOT = 40;
+
+async function envoyerParLots(endpoint, codes, messageSucces, messageErreur) {
+    let faits = 0;
+    let derniere = null;
+    for (let i = 0; i < codes.length; i += RECEPTION_LOT) {
+        const lot = codes.slice(i, i + RECEPTION_LOT);
+        let erreur = null;
+        try {
+            derniere = await apiService.put(endpoint, { codes: lot });
+            if (derniere?.success === false) erreur = derniere.message;
+        } catch (e) {
+            erreur = e.message;
+        }
+        if (erreur !== null) {
+            return {
+                success: false,
+                message: faits > 0
+                    ? `${faits} colis réceptionnés sur ${codes.length}, puis échec : ${erreur || messageErreur}. Réessayez pour les colis restants.`
+                    : (erreur || messageErreur),
+            };
+        }
+        faits += lot.length;
+    }
+    return {
+        success: true,
+        data: derniere?.data || derniere,
+        message: codes.length > RECEPTION_LOT ? `${codes.length} colis réceptionnés.` : (derniere?.message || messageSucces),
+    };
+}
+
 /**
  * Module de gestion des expéditions
  */
@@ -322,23 +355,7 @@ export const expeditionsApi = {
      * @returns {Promise<Object>}
      */
     async receiveColisDepart(codes) {
-        try {
-            const response = await apiService.put(
-                API_ENDPOINTS.EXPEDITIONS.RECEIVE_COLIS_DEPART,
-                { codes }
-            );
-
-            return {
-                success: response.success !== false,
-                data: response.data || response,
-                message: response.message || "Colis marqués comme reçus"
-            };
-        } catch (error) {
-            return {
-                success: false,
-                message: error.message || "Erreur lors de la réception des colis",
-            };
-        }
+        return envoyerParLots(API_ENDPOINTS.EXPEDITIONS.RECEIVE_COLIS_DEPART, codes, "Colis marqués comme reçus", "Erreur lors de la réception des colis");
     },
 
     /**
@@ -382,23 +399,7 @@ export const expeditionsApi = {
      * @returns {Promise<Object>}
      */
     async receiveColisDestination(codes) {
-        try {
-            const response = await apiService.put(
-                API_ENDPOINTS.EXPEDITIONS.RECEIVE_COLIS_DESTINATION,
-                { codes }
-            );
-
-            return {
-                success: response.success !== false,
-                data: response.data || response,
-                message: response.message || "Colis marqués comme reçus à destination"
-            };
-        } catch (error) {
-            return {
-                success: false,
-                message: error.message || "Erreur lors de la réception des colis à destination",
-            };
-        }
+        return envoyerParLots(API_ENDPOINTS.EXPEDITIONS.RECEIVE_COLIS_DESTINATION, codes, "Colis marqués comme reçus à destination", "Erreur lors de la réception des colis à destination");
     },
 
     /**

@@ -320,9 +320,12 @@ const ColisAReceptionner = () => {
     const handleReceiveSelected = async () => {
         if (selectedCodes.length === 0) return;
         setProcessing(true);
-        await receiveColisDestination(selectedCodes);
-        // Jouer un son de succès après la validation multiple
-        if (!error) {
+        const resultat = await receiveColisDestination(selectedCodes);
+        if (resultat?.error) {
+            // Envoi par lots : une partie a pu passer avant l'échec, on recharge.
+            toast.error(resultat.payload || "Erreur lors de la réception des colis.");
+            fetchReceptionData(true);
+        } else {
             soundNotification.playScanSound();
         }
         // Réinitialiser le set des colis scannés après réception
