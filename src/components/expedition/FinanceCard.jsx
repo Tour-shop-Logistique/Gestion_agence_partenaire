@@ -84,8 +84,12 @@ const FinanceCard = ({ expedition, montantTransport, onRecordTransaction, onOpen
     const transportState = expeditionPaid ? 'paid' : isCredit ? 'credit' : 'pending';
     const annexesState = annexesPaid ? 'paid' : !decisionAgencePrise ? 'decision' : 'arrival';
 
+    // montant_base est déjà diminué de la remise promo (financée par le
+    // backoffice) : on affiche le tarif d'origine puis la remise.
+    const remisePromo = num(expedition.montant_remise_promotion);
     const lines = [
-        ['Tarif calculé', montantBase, true],
+        ['Tarif calculé', montantBase + remisePromo, true],
+        ['Remise promotion', -remisePromo, remisePromo > 0],
         ['Prestation', montantPrestation, true],
         ['Emballage', fraisEmballage, true],
         ['Enlèvement à domicile', fraisEnlevement, fraisEnlevement > 0],

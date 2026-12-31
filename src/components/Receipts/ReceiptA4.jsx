@@ -104,15 +104,19 @@ const ReceiptA4 = React.forwardRef(({ expedition, agency }, ref) => {
     const devise = getCurrencyLabel(deviseOrigine);
     const colis = expedition.colis || [];
 
-    const montantExpedition = parseFloat(expedition.montant_expedition) || 0;
+    // Même rendu que la facture backend (FactureGenerator::renderPdf) : prix
+    // avant promo puis la remise en négatif, même total.
+    const remisePromo = parseFloat(expedition.montant_remise_promotion) || 0;
+    const montantExpedition = (parseFloat(expedition.montant_expedition) || 0) + remisePromo;
     const frais = [
         ['Montant d\'expédition', montantExpedition, true],
+        [expedition.promotion_tarif?.titre ? `Promotion : ${expedition.promotion_tarif.titre}` : 'Promotion', -remisePromo],
         ['Frais annexes', parseFloat(expedition.frais_annexes) || 0],
         ['Frais d\'emballage', parseFloat(expedition.frais_emballage) || 0],
         ['Enlèvement à domicile', parseFloat(expedition.frais_enlevement_domicile) || 0],
         ['Livraison à domicile', parseFloat(expedition.frais_livraison_domicile) || 0],
         ['Frais de retard de retrait', parseFloat(expedition.frais_retard_retrait) || 0],
-    ].filter(([, montant, always]) => always || montant > 0);
+    ].filter(([, montant, always]) => always || montant !== 0);
     const totalAPayer = frais.reduce((s, [, m]) => s + m, 0);
 
     const paysDepart = getCountryName(expedition.code_pays_depart)

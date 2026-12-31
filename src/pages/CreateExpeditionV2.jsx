@@ -59,6 +59,32 @@ const TYPE_EXPEDITION_OPTIONS = [
 // Un colis est valide pour la simulation/soumission s'il a un poids,
 // une désignation et au moins un article
 // Téléphone/tablette (doigt comme pointeur principal) : l'input capture y ouvre l'appareil photo natif
+// Ligne "Frais d'expédition" : prix barré + badge si une promotion du
+// backoffice s'applique (tarif.promotion, montant déjà réduit côté serveur).
+const FraisExpeditionLigne = ({ tarif, montant }) => {
+    const promo = tarif?.promotion;
+    const remise = parseFloat(tarif?.montant_remise_promotion || 0);
+    return (
+        <>
+            <div className="flex justify-between gap-3">
+                <dt className="text-slate-500">Frais d'expédition</dt>
+                <dd className="font-medium text-slate-900 whitespace-nowrap">
+                    {promo && remise > 0 && (
+                        <span className="mr-2 text-slate-400 line-through font-normal">{parseFloat(tarif.montant_avant_promotion || 0).toLocaleString()}</span>
+                    )}
+                    {parseFloat(montant || 0).toLocaleString()} {getCurrencyLabel()}
+                </dd>
+            </div>
+            {promo && remise > 0 && (
+                <div className="flex justify-between gap-3">
+                    <dt className="min-w-0"><span className="inline-block max-w-full truncate rounded-full bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-700">Promo : {promo.titre}</span></dt>
+                    <dd className="text-teal-700 font-medium whitespace-nowrap">−{remise.toLocaleString()} {getCurrencyLabel()}</dd>
+                </div>
+            )}
+        </>
+    );
+};
+
 const estEcranTactile = () => window.matchMedia?.('(pointer: coarse)').matches;
 
 const isColisComplete =(c) => Boolean(c.poids && c.designation && c.articles && c.articles.length > 0);
@@ -2245,10 +2271,7 @@ const CreateExpeditionV2 = () => {
                                                     </div>
                                                 )}
                                                 <dl className={`space-y-2 text-sm ${colisDirty ? 'opacity-50' : ''}`}>
-                                                    <div className="flex justify-between gap-3">
-                                                        <dt className="text-slate-500">Frais d'expédition</dt>
-                                                        <dd className="font-medium text-slate-900 whitespace-nowrap">{parseFloat(simulationTarif?.montant_expedition || simulationResult?.total_price || 0).toLocaleString()} {getCurrencyLabel()}</dd>
-                                                    </div>
+                                                    <FraisExpeditionLigne tarif={simulationTarif} montant={simulationTarif?.montant_expedition || simulationResult?.total_price} />
                                                     <div className="flex justify-between gap-3">
                                                         <dt className="text-slate-500">Frais d'emballage</dt>
                                                         <dd className="font-medium text-slate-900 whitespace-nowrap">{totalEmballage.toLocaleString()} {getCurrencyLabel()}</dd>
@@ -2856,10 +2879,7 @@ const CreateExpeditionV2 = () => {
                                         </div>
                                         <div className="p-4 space-y-3">
                                             <dl className="space-y-2 text-sm">
-                                                <div className="flex justify-between gap-3">
-                                                    <dt className="text-slate-500">Frais d'expédition</dt>
-                                                    <dd className="font-medium text-slate-900 whitespace-nowrap">{parseFloat(simulationTarif?.montant_expedition || simulationResult?.total_price || 0).toLocaleString()} {getCurrencyLabel()}</dd>
-                                                </div>
+                                                <FraisExpeditionLigne tarif={simulationTarif} montant={simulationTarif?.montant_expedition || simulationResult?.total_price} />
                                                 <div className="flex justify-between gap-3">
                                                     <dt className="text-slate-500">Frais d'emballage</dt>
                                                     <dd className="font-medium text-slate-900 whitespace-nowrap">{totalEmballage.toLocaleString()} {getCurrencyLabel()}</dd>
